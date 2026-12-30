@@ -1,57 +1,51 @@
 [
   {
+    "type": "base_weather",
+    "id": "kawaii_default",
+    "spring_temp": -6.5,
+    "summer_temp": -6.5,
+    "autumn_temp": -6.5,
+    "winter_temp": -6.5,
+    "base_humidity": 100,
+    "summer_humidity_manual_mod": -17,
+    "winter_humidity_manual_mod": 17,
+    "base_pressure": 1125.0,
+    "base_acid": 0.0,
+    "base_wind": "9.1732608 km/h",
+    "base_wind_distrib_peaks": 30,
+    "base_wind_season_variation": 64,
+    "weather_types": [
+      "clear",
+      "sunny",
+      "cloudy",
+      "light_drizzle",
+      "drizzle",
+      "rain",
+      "heavy_rain",
+      "thunder",
+      "lightning",
+      "acid_drizzle",
+      "acid_rain",
+      "light_flurries",
+      "flurries",
+      "snowing",
+      "snowstorm"
+    ]
+  },
+  {
     "type": "region_settings",
     "id": "default",
     "default_oter": "field",
-    "default_groundcover": [
-      [
-        "t_grass",
-        4
-      ],
-      [
-        "t_grass_long",
-        2
-      ],
-      [
-        "t_dirt",
-        1
-      ]
-    ],
+    "default_groundcover": [ [ "t_grass", 4 ], [ "t_grass_long", 2 ], [ "t_dirt", 1 ] ],
     "region_terrain_and_furniture": {
       "terrain": {
-        "t_region_groundcover": {
-          "t_grass": 12,
-          "t_grass_dead": 2,
-          "t_dirt": 1
-        },
-        "t_region_groundcover_urban": {
-          "t_grass": 20,
-          "t_grass_dead": 3
-        },
-        "t_region_groundcover_forest": {
-          "t_grass_long": 10,
-          "t_grass_tall": 1,
-          "t_moss": 2,
-          "t_grass_dead": 7
-        },
-        "t_region_groundcover_swamp": {
-          "t_grass_long": 100,
-          "t_grass_tall": 10,
-          "t_moss": 60,
-          "t_dirt": 70,
-          "t_bog_iron": 1
-        },
-        "t_region_groundcover_barren": {
-          "t_dirt": 30,
-          "t_grass_dead": 2,
-          "t_railroad_rubble": 1
-        },
-        "t_region_grass": {
-          "t_grass": 1
-        },
-        "t_region_soil": {
-          "t_dirt": 1
-        },
+        "t_region_groundcover": { "t_grass": 12, "t_grass_dead": 2, "t_dirt": 1 },
+        "t_region_groundcover_urban": { "t_grass": 20, "t_grass_dead": 3 },
+        "t_region_groundcover_forest": { "t_grass_long": 10, "t_grass_tall": 1, "t_moss": 2, "t_grass_dead": 7 },
+        "t_region_groundcover_swamp": { "t_grass_long": 100, "t_grass_tall": 10, "t_moss": 60, "t_dirt": 70, "t_bog_iron": 1 },
+        "t_region_groundcover_barren": { "t_dirt": 30, "t_grass_dead": 2, "t_railroad_rubble": 1 },
+        "t_region_grass": { "t_grass": 1 },
+        "t_region_soil": { "t_dirt": 1 },
         "t_region_shrub": {
           "t_underbrush": 30,
           "t_shrub": 45,
@@ -77,13 +71,7 @@
           "t_shrub_peanut": 1,
           "t_shrub": 10
         },
-        "t_region_shrub_decorative": {
-          "t_shrub": 3,
-          "t_fern": 1,
-          "t_shrub_rose": 2,
-          "t_shrub_hydrangea": 2,
-          "t_shrub_lilac": 2
-        },
+        "t_region_shrub_decorative": { "t_shrub": 3, "t_fern": 1, "t_shrub_rose": 2, "t_shrub_hydrangea": 2, "t_shrub_lilac": 2 },
         "t_region_tree": {
           "t_tree_elm": 64,
           "t_tree_cottonwood": 32,
@@ -157,11 +145,7 @@
           "t_tree_hickory_dead": 8,
           "t_tree_dead": 8
         },
-        "t_region_tree_evergreen": {
-          "t_tree_pine": 32,
-          "t_tree_juniper": 16,
-          "t_tree_deadpine": 12
-        }
+        "t_region_tree_evergreen": { "t_tree_pine": 32, "t_tree_juniper": 16, "t_tree_deadpine": 12 }
       },
       "furniture": {
         "f_region_flower": {
@@ -203,11 +187,7 @@
           "f_sunflower": 1,
           "f_mustard": 1
         },
-        "f_region_water_plant": {
-          "f_cattails": 6,
-          "f_lilypad": 3,
-          "f_lotus": 3
-        }
+        "f_region_water_plant": { "f_cattails": 6, "f_lilypad": 3, "f_lotus": 3 }
       }
     },
     "river_scale": 1,
@@ -326,33 +306,12 @@
       "noise_threshold_lake": 0.25,
       "lake_size_min": 20,
       "lake_depth": -5,
-      "shore_extendable_overmap_terrain": [
-        "forest",
-        "forest_thick",
-        "forest_water",
-        "field"
-      ],
+      "shore_extendable_overmap_terrain": [ "forest", "forest_thick", "forest_water", "field" ],
       "shore_extendable_overmap_terrain_aliases": [
-        {
-          "om_terrain": "island_forest",
-          "om_terrain_match_type": "TYPE",
-          "alias": "forest"
-        },
-        {
-          "om_terrain": "island_forest_thick",
-          "om_terrain_match_type": "TYPE",
-          "alias": "forest_thick"
-        },
-        {
-          "om_terrain": "island_forest_water",
-          "om_terrain_match_type": "TYPE",
-          "alias": "forest_water"
-        },
-        {
-          "om_terrain": "island_field",
-          "om_terrain_match_type": "TYPE",
-          "alias": "field"
-        }
+        { "om_terrain": "island_forest", "om_terrain_match_type": "TYPE", "alias": "forest" },
+        { "om_terrain": "island_forest_thick", "om_terrain_match_type": "TYPE", "alias": "forest_thick" },
+        { "om_terrain": "island_forest_water", "om_terrain_match_type": "TYPE", "alias": "forest_water" },
+        { "om_terrain": "island_field", "om_terrain_match_type": "TYPE", "alias": "field" }
       ]
     },
     "overmap_forest_settings": {
@@ -370,12 +329,7 @@
         "item_group_chance": 60,
         "item_spawn_iterations": 1,
         "clear_groundcover": false,
-        "groundcover": {
-          "t_region_groundcover_forest": 1,
-          "t_grass_long": 5,
-          "t_grass_tall": 1,
-          "t_dirt": 1
-        },
+        "groundcover": { "t_region_groundcover_forest": 1, "t_grass_long": 5, "t_grass_tall": 1, "t_dirt": 1 },
         "clear_components": false,
         "components": {
           "trees": {
@@ -457,17 +411,10 @@
               "t_pit_shallow": 1
             }
           },
-          "water": {
-            "sequence": 3,
-            "chance": 512,
-            "clear_types": false,
-            "types": {
-              "t_water_sh": 1
-            }
-          }
+          "water": { "sequence": 3, "chance": 512, "clear_types": false, "types": { "t_water_sh": 1 } }
         },
         "clear_terrain_furniture": false,
-        "terrain_furniture": {}
+        "terrain_furniture": {  }
       },
       "forest_thick": {
         "sparseness_adjacency_factor": 4,
@@ -475,12 +422,7 @@
         "item_group_chance": 60,
         "item_spawn_iterations": 1,
         "clear_groundcover": false,
-        "groundcover": {
-          "t_region_groundcover_forest": 1,
-          "t_grass_long": 5,
-          "t_grass_tall": 1,
-          "t_dirt": 1
-        },
+        "groundcover": { "t_region_groundcover_forest": 1, "t_grass_long": 5, "t_grass_tall": 1, "t_dirt": 1 },
         "clear_components": false,
         "components": {
           "trees": {
@@ -562,17 +504,10 @@
               "t_pit_shallow": 1
             }
           },
-          "water": {
-            "sequence": 3,
-            "chance": 512,
-            "clear_types": false,
-            "types": {
-              "t_water_sh": 1
-            }
-          }
+          "water": { "sequence": 3, "chance": 512, "clear_types": false, "types": { "t_water_sh": 1 } }
         },
         "clear_terrain_furniture": false,
-        "terrain_furniture": {}
+        "terrain_furniture": {  }
       },
       "forest_water": {
         "sparseness_adjacency_factor": 2,
@@ -580,13 +515,7 @@
         "item_group_chance": 60,
         "item_spawn_iterations": 1,
         "clear_groundcover": false,
-        "groundcover": {
-          "t_region_groundcover_swamp": 1,
-          "t_grass_long": 3,
-          "t_grass_tall": 1,
-          "t_moss": 2,
-          "t_dirt": 2
-        },
+        "groundcover": { "t_region_groundcover_swamp": 1, "t_grass_long": 3, "t_grass_tall": 1, "t_moss": 2, "t_dirt": 2 },
         "clear_components": false,
         "components": {
           "trees": {
@@ -659,34 +588,16 @@
             "sequence": 2,
             "chance": 75,
             "clear_types": false,
-            "types": {
-              "t_trunk": 1,
-              "f_boulder_small": 2,
-              "f_boulder_medium": 1
-            }
+            "types": { "t_trunk": 1, "f_boulder_small": 2, "f_boulder_medium": 1 }
           },
-          "water": {
-            "sequence": 3,
-            "chance": 2,
-            "clear_types": false,
-            "types": {
-              "t_swater_sh": 12,
-              "t_swater_dp": 1,
-              "t_water_sh": 6
-            }
-          }
+          "water": { "sequence": 3, "chance": 2, "clear_types": false, "types": { "t_swater_sh": 12, "t_swater_dp": 1, "t_water_sh": 6 } }
         },
         "clear_terrain_furniture": false,
         "terrain_furniture": {
           "t_water_sh": {
             "chance": 2,
             "clear_furniture": false,
-            "furniture": {
-              "f_region_water_plant": 1,
-              "f_cattails": 15,
-              "f_lotus": 1,
-              "f_lilypad": 5
-            }
+            "furniture": { "f_region_water_plant": 1, "f_cattails": 15, "f_lotus": 1, "f_lilypad": 5 }
           }
         }
       }
@@ -704,14 +615,8 @@
       "trail_width_offset_min": 1,
       "trail_width_offset_max": 3,
       "clear_trail_terrain": false,
-      "trail_terrain": {
-        "t_dirt": 1
-      },
-      "trailheads": {
-        "trailhead_basic": 1,
-        "trailhead_outhouse": 1,
-        "trailhead_shack": 1
-      }
+      "trail_terrain": { "t_dirt": 1 },
+      "trailheads": { "trailhead_basic": 1, "trailhead_outhouse": 1, "trailhead_shack": 1 }
     },
     "map_extras": {
       "forest": {
@@ -871,12 +776,7 @@
         },
         "//": "More stuff in the way"
       },
-      "bridgehead_ground": {
-        "chance": 5,
-        "extras": {
-          "mx_minefield": 100
-        }
-      },
+      "bridgehead_ground": { "chance": 5, "extras": { "mx_minefield": 100 } },
       "build": {
         "chance": 90,
         "extras": {
@@ -899,12 +799,7 @@
         },
         "//": "More drugs and craters and kids"
       },
-      "marloss": {
-        "chance": 20,
-        "extras": {
-          "mx_marloss_pilgrimage": 100
-        }
-      },
+      "marloss": { "chance": 20, "extras": { "mx_marloss_pilgrimage": 100 } },
       "subway": {
         "chance": 75,
         "extras": {
@@ -1680,59 +1575,10 @@
       "shore_oter": "lake_shore",
       "center_oter": "road_nesw_manhole",
       "road_connection": "local_road",
-      "required_specials": [
-        {
-          "special": "marina",
-          "placement": "shore",
-          "min_island_radius": 12
-        }
-      ],
-      "optional_specials": [
-        {
-          "special": "o_airport",
-          "placement": "land",
-          "min_city_size": 8,
-          "min_island_radius": 20,
-          "chance": 35
-        }
-      ]
+      "required_specials": [ { "special": "marina", "placement": "shore", "min_island_radius": 12 } ],
+      "optional_specials": [ { "special": "o_airport", "placement": "land", "min_city_size": 8, "min_island_radius": 20, "chance": 35 } ]
     },
-    "weather": {
-      "spring_temp": -6.5,
-      "summer_temp": -6.5,
-      "autumn_temp": -6.5,
-      "winter_temp": -6.5,
-      "base_humidity": 100,
-      "summer_humidity_manual_mod": -17,
-      "winter_humidity_manual_mod": 17,
-      "base_pressure": 1125.0,
-      "base_acid": 0.0,
-      "base_wind": 5.7,
-      "base_wind_distrib_peaks": 30,
-      "base_wind_season_variation": 64,
-      "weather_types": [
-        "clear",
-        "sunny",
-        "cloudy",
-        "light_drizzle",
-        "drizzle",
-        "rain",
-        "heavy_rain",
-        "thunder",
-        "lightning",
-        "acid_drizzle",
-        "acid_rain",
-        "light_flurries",
-        "flurries",
-        "snowing",
-        "snowstorm"
-      ]
-    },
-    "overmap_feature_flag_settings": {
-      "clear_blacklist": false,
-      "blacklist": [],
-      "clear_whitelist": false,
-      "whitelist": []
-    }
+    "base_weather": "kawaii_default",
+    "overmap_feature_flag_settings": { "clear_blacklist": false, "blacklist": [  ], "clear_whitelist": false, "whitelist": [  ] }
   }
 ]

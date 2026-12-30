@@ -22,13 +22,13 @@
 #include "mongroup.h"
 #include "monster.h"
 #include "npc.h"
-#include "omdata.h"
 #include "options.h"
 #include "output.h"
-#include "overmap.h"
-#include "overmap_types.h"
-#include "overmapbuffer.h"
-#include "overmapbuffer_registry.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmap_types.h"
+#include "overmap/overmapbuffer.h"
+#include "overmap/overmapbuffer_registry.h"
 #include "popup.h"
 #include "regional_settings.h"
 #include "scent_map.h"
@@ -63,7 +63,7 @@ static const oter_str_id oter_omt_obsolete( "omt_obsolete" );
  * Changes that break backwards compatibility should bump this number, so the game can
  * load a legacy format loader.
  */
-const int savegame_version = 29;
+const auto savegame_version = 30;
 
 /*
  * This is a global set by detected version header in .sav, maps.txt, or overmap.

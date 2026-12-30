@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
 #include <iterator>
 #include <memory>
 #include <set>
@@ -161,6 +162,7 @@ void worldfactory::set_active_world( WORLDINFO *new_world )
         active_world = std::make_unique<world>( new_world );
     } else {
         get_options().set_world_options( nullptr );
+        get_options().external_overrides.clear();
         active_world = nullptr;
     }
 }
@@ -179,14 +181,6 @@ void worldfactory::init()
     // worlds exist by having an option file
     // create worlds
     for( const auto &world_dir : get_directories_with( qualifiers, PATH_INFO::savedir(), true ) ) {
-        // get the save files
-        auto world_sav_files = get_files_from_path( SAVE_EXTENSION, world_dir, false );
-        // split the save file names between the directory and the extension
-        for( auto &world_sav_file : world_sav_files ) {
-            size_t save_index = world_sav_file.find( SAVE_EXTENSION );
-            world_sav_file = world_sav_file.substr( world_dir.size() + 1,
-                                                    save_index - ( world_dir.size() + 1 ) );
-        }
         // the directory name is the name of the world
         std::string worldname;
         size_t name_index = world_dir.find_last_of( "/\\" );
@@ -202,10 +196,7 @@ void worldfactory::init()
         } else {
             all_worlds[worldname]->world_save_format = save_format::V1;
         }
-        // add sav files
-        for( auto &world_sav_file : world_sav_files ) {
-            all_worlds[worldname]->world_saves.push_back( save_t::from_base_path( world_sav_file ) );
-        }
+        all_worlds[worldname]->discover_player_saves();
         mman->load_mods_list( all_worlds[worldname].get() );
 
         // load options into the world
@@ -1626,23 +1617,41 @@ void worldfactory::convert_to_v2( const std::string &worldname )
         return;
     }
 
-    std::unique_ptr<WORLDINFO> old_world = std::make_unique<WORLDINFO>();
-    old_world->COPY_WORLD( world_generator->get_world( worldname ) );
-    old_world->world_name = backup_name;
-
-    // Deep copy the world saves
-    std::vector<save_t> world_saves_copy( worldinfo->world_saves );
-    old_world->world_saves = worldinfo->world_saves;
-
-    // Rename the world folder perform the move
-    rename_file( worldinfo->folder_path(), old_world->folder_path() );
-    worldinfo->world_save_format = save_format::V2_COMPRESSED_SQLITE3;
-    world new_world( worldinfo );
-    new_world.convert_from_v1( old_world );
-    add_world( std::move( old_world ) );
-
-    // Save the world
-    worldinfo->save();
+    auto backup = std::make_unique<WORLDINFO>( *worldinfo );
+    backup->world_name = backup_name;
+    WORLDINFO staged( *worldinfo );
+    staged.world_name += " (Conversion in progress)";
+    staged.world_save_format = save_format::V2_COMPRESSED_SQLITE3;
+    try {
+        namespace fs = std::filesystem;
+        const auto staging_dir = fs::u8path( staged.folder_path() );
+        if( fs::exists( fs::u8path( backup->folder_path() ) ) || !fs::create_directory( staging_dir ) ) {
+            throw std::ios_base::failure( "Conversion or backup directory already exists" );
+        }
+        auto cleanup = on_out_of_scope( [&]() {
+            std::error_code ec;
+            fs::remove_all( staging_dir, ec );
+        } );
+        {
+            world converted( &staged );
+            converted.convert_from_v1( *worldinfo );
+        }
+        if( !rename_file( worldinfo->folder_path(), backup->folder_path() ) ) {
+            throw std::ios_base::failure( "Could not move the original world to its backup" );
+        }
+        if( !rename_file( staged.folder_path(), worldinfo->folder_path() ) ) {
+            if( !rename_file( backup->folder_path(), worldinfo->folder_path() ) ) {
+                throw std::ios_base::failure( "Original world is at " + backup->folder_path() );
+            }
+            throw std::ios_base::failure( "Could not publish the converted world" );
+        }
+        cleanup.cancel();
+        worldinfo->world_save_format = save_format::V2_COMPRESSED_SQLITE3;
+        all_worlds[backup_name] = std::move( backup );
+    } catch( const std::exception &err ) {
+        popup( _( "World conversion failed: %s" ), err.what() );
+        return;
+    }
 
     popup( _( "Conversion Complete!" ) );
 }

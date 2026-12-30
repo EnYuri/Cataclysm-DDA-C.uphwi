@@ -21,6 +21,7 @@ function(cata_download_file url output)
         SHOW_PROGRESS
         STATUS DOWNLOAD_STATUS
         TLS_VERIFY ON
+        ${ARGN}
     )
     list(GET DOWNLOAD_STATUS 0 STATUS_CODE)
     if(NOT STATUS_CODE EQUAL 0)
@@ -30,7 +31,7 @@ function(cata_download_file url output)
 endfunction()
 
 function(cata_find_latest_mesa_dist_win_asset out_name out_url)
-    set(RELEASE_JSON_PATH "${CMAKE_SOURCE_DIR}/build-data/mesa-dist-win-latest.json")
+    set(RELEASE_JSON_PATH "${cache_dir}/mesa-dist-win-latest.json")
     cata_download_file(
         "https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest"
         "${RELEASE_JSON_PATH}")
@@ -54,104 +55,91 @@ function(cata_find_latest_mesa_dist_win_asset out_name out_url)
     message(FATAL_ERROR "Could not find mesa-dist-win release-msvc asset")
 endfunction()
 
-function(cata_extract_mesa_archive archive extract_dir)
-    file(REMOVE_RECURSE "${extract_dir}")
-    file(MAKE_DIRECTORY "${extract_dir}")
 
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E tar xf "${archive}"
-        WORKING_DIRECTORY "${extract_dir}"
-        RESULT_VARIABLE EXTRACT_RESULT
-        OUTPUT_VARIABLE EXTRACT_OUTPUT
-        ERROR_VARIABLE EXTRACT_ERROR
-    )
+function(cata_stage_lavapipe arch)
+    if(arch STREQUAL "x64")
+        set(manifest lvp_icd.x86_64.json)
+    elseif(arch STREQUAL "x86")
+        set(manifest lvp_icd.x86.json)
+    else()
+        message(FATAL_ERROR "Unsupported Mesa architecture: ${arch}")
+    endif()
 
-    if(NOT EXTRACT_RESULT EQUAL 0)
-        find_program(CATA_7Z_EXE
-            NAMES 7z 7za
-            HINTS
-                "$ENV{ProgramFiles}/7-Zip"
-                "C:/Program Files/7-Zip"
-                "C:/Program Files (x86)/7-Zip")
-        if(NOT CATA_7Z_EXE)
-            message(FATAL_ERROR
-                "Failed to extract Mesa runtime with CMake and could not find 7z. "
-                "CMake error: ${EXTRACT_ERROR}")
-        endif()
+    get_filename_component(cache_dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../build-data" ABSOLUTE)
+    file(MAKE_DIRECTORY "${cache_dir}")
+    file(LOCK "${cache_dir}/mesa-stage.lock" GUARD FUNCTION TIMEOUT 300)
+    set(runtime "${cache_dir}/mesa/${arch}")
+    set(stamp "${cache_dir}/mesa-${arch}-release.txt")
+    if(CATA_WINDOWS_LAVAPIPE_RELEASE STREQUAL "latest")
+        cata_find_latest_mesa_dist_win_asset(asset url)
+    else()
+        set(asset "mesa3d-${CATA_WINDOWS_LAVAPIPE_RELEASE}-release-msvc.7z")
+        set(url "https://github.com/pal1000/mesa-dist-win/releases/download/${CATA_WINDOWS_LAVAPIPE_RELEASE}/${asset}")
+    endif()
 
-        execute_process(
-            COMMAND "${CATA_7Z_EXE}" x "${archive}" "-o${extract_dir}" -y
-            RESULT_VARIABLE SEVENZIP_RESULT
-            OUTPUT_VARIABLE SEVENZIP_OUTPUT
-            ERROR_VARIABLE SEVENZIP_ERROR
-        )
-        if(NOT SEVENZIP_RESULT EQUAL 0)
-            message(FATAL_ERROR "Failed to extract Mesa runtime with 7z: ${SEVENZIP_ERROR}")
+    set(CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR "${runtime}" PARENT_SCOPE)
+    if(EXISTS "${stamp}" AND EXISTS "${runtime}/${manifest}" AND EXISTS "${runtime}/vulkan_lvp.dll")
+        file(READ "${stamp}" installed)
+        if(installed STREQUAL asset)
+            return()
         endif()
     endif()
+
+    set(archive "${cache_dir}/${asset}")
+    set(hash_args)
+    if(asset STREQUAL "mesa3d-26.1.1-release-msvc.7z")
+        set(digest d5e90e9ae4d620313b61fbbf8e9a55761454e38b6501c39be6d93449c88780e1)
+        set(hash_args EXPECTED_HASH "SHA256=${digest}")
+        if(EXISTS "${archive}")
+            file(SHA256 "${archive}" actual)
+            if(NOT actual STREQUAL digest)
+                file(REMOVE "${archive}")
+            endif()
+        endif()
+    endif()
+    if(NOT EXISTS "${archive}")
+        cata_download_file("${url}" "${archive}.part" ${hash_args})
+        file(RENAME "${archive}.part" "${archive}")
+    endif()
+
+    set(stage "${cache_dir}/mesa-extract")
+    file(MAKE_DIRECTORY "${stage}" "${runtime}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${archive}"
+        "${arch}/vulkan_lvp.dll" "${arch}/${manifest}"
+        WORKING_DIRECTORY "${stage}" RESULT_VARIABLE result)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "Could not extract ${arch} Lavapipe runtime from ${archive}")
+    endif()
+    foreach(name vulkan_lvp.dll ${manifest})
+        file(RENAME "${stage}/${arch}/${name}" "${runtime}/${name}")
+    endforeach()
+    file(WRITE "${stamp}" "${asset}")
 endfunction()
 
 function(cata_setup_windows_lavapipe_runtime)
     if(NOT WIN32 OR NOT CATA_WINDOWS_LAVAPIPE)
         return()
     endif()
-
-    set(CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR
-        "${CMAKE_SOURCE_DIR}/build-data/mesa/x64"
-        CACHE INTERNAL "Windows Mesa Lavapipe runtime directory")
-
-    set(LVP_ICD "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}/lvp_icd.x86_64.json")
-    set(LVP_DLL "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}/vulkan_lvp.dll")
-    if(EXISTS "${LVP_ICD}" AND EXISTS "${LVP_DLL}")
-        message(STATUS "Windows Lavapipe runtime: ${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}")
-        add_custom_target(cata_windows_lavapipe_runtime DEPENDS "${LVP_ICD}" "${LVP_DLL}")
-        return()
-    endif()
-
-    file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/build-data")
-    if(CATA_WINDOWS_LAVAPIPE_RELEASE STREQUAL "latest")
-        cata_find_latest_mesa_dist_win_asset(MESA_ASSET_NAME MESA_ASSET_URL)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+        set(arch x64)
     else()
-        set(MESA_ASSET_NAME "mesa3d-${CATA_WINDOWS_LAVAPIPE_RELEASE}-release-msvc.7z")
-        set(MESA_ASSET_URL
-            "https://github.com/pal1000/mesa-dist-win/releases/download/${CATA_WINDOWS_LAVAPIPE_RELEASE}/${MESA_ASSET_NAME}")
+        set(arch x86)
     endif()
-
-    set(MESA_ARCHIVE "${CMAKE_SOURCE_DIR}/build-data/${MESA_ASSET_NAME}")
-    set(MESA_EXTRACT_DIR "${CMAKE_SOURCE_DIR}/build-data/mesa-dist-win")
-
-    message(STATUS "Downloading Windows Lavapipe runtime: ${MESA_ASSET_NAME}")
-    cata_download_file("${MESA_ASSET_URL}" "${MESA_ARCHIVE}")
-    message(STATUS "Extracting Windows Lavapipe runtime...")
-    cata_extract_mesa_archive("${MESA_ARCHIVE}" "${MESA_EXTRACT_DIR}")
-
-    set(MESA_SOURCE_DIR "${MESA_EXTRACT_DIR}/x64")
-    if(NOT EXISTS "${MESA_SOURCE_DIR}/lvp_icd.x86_64.json" OR
-            NOT EXISTS "${MESA_SOURCE_DIR}/vulkan_lvp.dll")
-        message(FATAL_ERROR "Extracted mesa-dist-win archive does not contain the expected x64 Lavapipe runtime")
-    endif()
-
-    file(REMOVE_RECURSE "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}")
-    file(MAKE_DIRECTORY "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}")
-    file(COPY "${MESA_SOURCE_DIR}/" DESTINATION "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}")
-    message(STATUS "Windows Lavapipe runtime: ${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}")
-
-    add_custom_target(cata_windows_lavapipe_runtime DEPENDS "${LVP_ICD}" "${LVP_DLL}")
+    cata_stage_lavapipe("${arch}")
+    set(CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}" PARENT_SCOPE)
+    set(CATA_WINDOWS_LAVAPIPE_ARCH "${arch}" PARENT_SCOPE)
+    add_custom_target(cata_windows_lavapipe_runtime)
 endfunction()
 
 function(cata_copy_windows_lavapipe_runtime target_name)
-    if(NOT WIN32 OR NOT TARGET cata_windows_lavapipe_runtime)
-        return()
+    if(TARGET cata_windows_lavapipe_runtime)
+        add_custom_command(TARGET ${target_name} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}"
+                "$<TARGET_FILE_DIR:${target_name}>/mesa/${CATA_WINDOWS_LAVAPIPE_ARCH}"
+            VERBATIM)
     endif()
-
-    add_dependencies(${target_name} cata_windows_lavapipe_runtime)
-    add_custom_command(
-        TARGET ${target_name} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target_name}>/mesa/x64"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}"
-                "$<TARGET_FILE_DIR:${target_name}>/mesa/x64"
-        COMMENT "Copying Windows Lavapipe runtime for ${target_name}"
-        VERBATIM
-    )
 endfunction()
+
+if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
+    cata_stage_lavapipe("${CATA_WINDOWS_LAVAPIPE_ARCH}")
+endif()

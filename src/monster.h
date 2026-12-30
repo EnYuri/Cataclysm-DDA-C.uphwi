@@ -49,6 +49,10 @@ class player;
 struct dealt_projectile_attack;
 struct pathfinding_settings;
 struct trap;
+namespace food_lure
+{
+struct lure_tile;
+} // namespace food_lure
 
 template<typename T>
 class detached_ptr;
@@ -188,6 +192,7 @@ class monster : public Creature, public location_visitable<monster>
         // Returns false if the monster is stunned, has 0 moves or otherwise wouldn't act this turn
         bool can_act() const;
         int sight_range( int light_level ) const override;
+        int spotting_range() const override;
         bool made_of( const material_id &m ) const override; // Returns true if it's made of m
         bool made_of_any( const std::set<material_id> &ms ) const override;
         bool made_of( phase_id p ) const; // Returns true if its phase is p
@@ -269,14 +274,18 @@ class monster : public Creature, public location_visitable<monster>
             const std::vector<npc *> *npcs;
             const faction_snap_t *faction_snap;
             const hostile_fac_map_t *hostile_fac_map;
+            /// Lure food tiles; when null, compute_plan() scans the map itself (main thread only).
+            const std::vector<food_lure::lure_tile> *lure_tiles;
             constexpr compute_plan_context() noexcept
                 : monsters( nullptr ), npcs( nullptr ), faction_snap( nullptr ),
-                  hostile_fac_map( nullptr ) {}
+                  hostile_fac_map( nullptr ), lure_tiles( nullptr ) {}
             constexpr compute_plan_context( const std::vector<monster *> *m,
                                             const std::vector<npc *> *n,
                                             const faction_snap_t *fs,
-                                            const hostile_fac_map_t *hfm )
-            noexcept : monsters( m ), npcs( n ), faction_snap( fs ), hostile_fac_map( hfm ) {}
+                                            const hostile_fac_map_t *hfm,
+                                            const std::vector<food_lure::lure_tile> *lt = nullptr )
+            noexcept : monsters( m ), npcs( n ), faction_snap( fs ), hostile_fac_map( hfm ),
+                lure_tiles( lt ) {}
         };
 
         /**
@@ -418,6 +427,8 @@ class monster : public Creature, public location_visitable<monster>
         bool is_immune_effect( const efftype_id & ) const override;
         bool is_immune_damage( damage_type ) const override;
 
+        bool uncanny_dodge() override;
+
         resistances resists() const;
         void absorb_hit( const bodypart_id &bp, damage_instance &dam ) override;
         bool block_hit( Creature *source, bodypart_id &bp_hit, damage_instance &d ) override;
@@ -489,6 +500,8 @@ class monster : public Creature, public location_visitable<monster>
         float  dodge_roll() override;  // For the purposes of comparing to player::hit_roll()
 
         int get_grab_strength() const; // intensity of grabbed effect
+        int get_uncanny_dodge_cost()
+        const; // moves cost for uncanny dodge, if the monster can uncanny dodge
 
         monster_horde_attraction get_horde_attraction();
         void set_horde_attraction( monster_horde_attraction mha );
@@ -508,6 +521,31 @@ class monster : public Creature, public location_visitable<monster>
                      dealt_projectile_attack const *proj = nullptr ) override;
         void on_damage_of_type( int amt, damage_type dt, const bodypart_id &bp ) override;
 
+        /// Whether the current type and this instance both contain the attack.
+        auto has_special_attack( const std::string &attack_id ) const -> bool;
+        /// Checks only enabled state and zero cooldown, not targeting or actor prerequisites.
+        auto special_attack_ready( const std::string &attack_id ) const -> bool;
+        /// Calls a ready actor once and resets its cooldown only if it reports use.
+        /// Does not apply the AI scheduler's pacified/hallucination restrictions.
+        /// On success marks the special budget for this action as spent, so the stock
+        /// scheduler skips its own pick for the remainder of the same monster::move().
+        auto use_special_attack( const std::string &attack_id ) -> bool;
+        /// Every attack ID the current type defines and this instance tracks, sorted.
+        auto special_attack_ids() const -> std::vector<std::string>;
+        /// Whether the attack is enabled. False for attacks this monster does not have.
+        auto special_attack_enabled( const std::string &attack_id ) const -> bool;
+        /// Enables or disables an attack without touching its cooldown.
+        auto set_special_attack_enabled( const std::string &attack_id, bool enabled ) -> void;
+        /// Sets the remaining cooldown, clamped to 0. No-op for attacks it does not have.
+        auto set_special_attack_cooldown( const std::string &attack_id, int turns ) -> void;
+        /// Remaining cooldown, or nullopt for attacks this monster does not have.
+        auto get_special_attack_cooldown( const std::string &attack_id ) const -> std::optional<int>;
+        /// Whether this action's one special attack has already been spent.
+        auto special_attack_budget_spent() const -> bool { return special_attack_spent; }
+        /// Frees the budget for a deliberate second attack in the same action.
+        /// Called at the start of monster::move(); Lua must ask for it by name.
+        auto clear_special_attack_budget() -> void { special_attack_spent = false; }
+
         /** Resets a given special to its monster type cooldown value */
         void reset_special( const std::string &special_name );
         /** Resets a given special to a value between 0 and its monster type cooldown value. */
@@ -516,6 +554,8 @@ class monster : public Creature, public location_visitable<monster>
         void set_special( const std::string &special_name, int time );
         /** Sets the enabled flag for the given special to false */
         void disable_special( const std::string &special_name );
+        /** Sets the enabled flag for the given special to true */
+        void enable_special( const std::string &special_name );
         /** Return the lowest cooldown for an enabled special */
         int shortest_special_cooldown() const;
 
@@ -600,6 +640,9 @@ class monster : public Creature, public location_visitable<monster>
         // TEMP VALUES
         tripoint_bub_ms wander_pos; // Wander destination - Just try to move in that direction
         int wandf;           // Urge to wander - Increased by sound, decrements each move
+        // Whether the last plan aimed the monster at food.  Not persisted; a loaded monster finds
+        // its food again on its next search turn.
+        bool heading_to_food = false;
 
         // LOD-1 scheduling: game turn on which this monster next enters the
         // move loop.  Default 0 → eligible immediately on first turn after
@@ -796,6 +839,14 @@ class monster : public Creature, public location_visitable<monster>
 
         int hp;
         std::map<std::string, mon_special_attack> special_attacks;
+        /// Per-action special attack budget, set by use_special_attack(). The stock scheduler
+        /// consumes it on read, and monster::move() clears it at the top of every action.
+        /// Transient, never serialized.
+        bool special_attack_spent = false;
+        /// Reentrancy guard for use_special_attack(). Transient, never serialized.
+        bool dispatching_special_attack = false;
+        /// Reentrancy guard for the Lua attitude hook. Transient, never serialized.
+        mutable bool evaluating_lua_attitude = false;
         // Absolute map-square position for active and overmap-stored monsters.
         tripoint_abs_ms pos_abs;
         tripoint_bub_ms goal;

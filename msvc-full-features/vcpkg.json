@@ -5,10 +5,17 @@
     { "name": "sdl3", "features": [ "vulkan" ] },
     { "name": "sdl3-image", "features": [ "png", "jpeg", "webp" ] },
     { "name": "sdl3-mixer", "features": [ "libflac", "libvorbis", "mpg123", "wavpack" ] },
-    "sdl3-shadercross",
+    "gettext-libintl",
     "sdl3-ttf",
     "sqlite3",
     "zlib"
   ],
+  "default-features": [ "shader-tools" ],
+  "features": {
+    "shader-tools": {
+      "description": "Install shadercross for multi-platform shader generation",
+      "dependencies": [ "sdl3-shadercross" ]
+    }
+  },
   "builtin-baseline": "a8f78d257ade3c2e7999c1129a6d29971ae32006"
 }

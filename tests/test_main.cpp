@@ -18,6 +18,9 @@
 #endif
 #define CATCH_CONFIG_RUNNER
 #include "../src/map/map.h"
+#include "../src/overmap/overmap.h"
+#include "../src/overmap/overmapbuffer.h"
+#include "action_time_scale.h"
 #include "avatar.h"
 #include "calendar.h"
 #include "catch/catch.hpp"
@@ -33,9 +36,7 @@
 #include "mod_manager.h"
 #include "options.h"
 #include "output.h"
-#include "overmap.h"
-#include "overmap_special.h"
-#include "overmapbuffer.h"
+#include "overmap/overmap_special.h"
 #include "path_info.h"
 #include "pldata.h"
 #include "rng.h"
@@ -45,6 +46,9 @@
 #include "type_id.h"
 #include "weather/weather.h"
 #include "worldfactory.h"
+#if defined(_WIN32)
+#    include "win_utf8_args.h"
+#endif
 
 #include <algorithm>
 #include <cassert>
@@ -305,6 +309,11 @@ struct CataListener: Catch::TestEventListenerBase {
         TestEventListenerBase::sectionStarting(sectionInfo);
         // Initialize the cata RNG with the Catch seed for reproducible tests
         rng_set_engine_seed(m_config->rngSeed());
+        // Catch starts the root section once per run through a test case, one run per leaf section.
+        if (sectionInfo.lineInfo == currentTestCaseInfo->lineInfo) {
+            // A wait at TIME_ACTION_SCALE below 100 leaves a tick length above 1 for the next test
+            action_time_scale::set_calendar_turns_this_tick(1);
+        }
     }
 
     auto assertionEnded(Catch::AssertionStats const& assertionStats) -> bool override {
@@ -321,6 +330,24 @@ struct CataListener: Catch::TestEventListenerBase {
 
         return TestEventListenerBase::assertionEnded(assertionStats);
     }
+
+    auto testCaseStarting(Catch::TestCaseInfo const& info) -> void override {
+        TestEventListenerBase::testCaseStarting(info);
+        error_seen_before_case = debug_has_error_been_observed();
+    }
+
+    /// Names the test case that failed or logged the first error, so CI can report it.
+    auto testCaseEnded(Catch::TestCaseStats const& stats) -> void override {
+        const auto error_logged = !error_seen_before_case && debug_has_error_been_observed();
+        const auto assertion_failed = stats.totals.assertions.failed > 0;
+        if (assertion_failed || error_logged) {
+            cata_printf("Failed test case: %s (%s)\n", stats.testInfo.name.c_str(),
+                        assertion_failed ? "assertion failed" : "error logged");
+        }
+        TestEventListenerBase::testCaseEnded(stats);
+    }
+
+    bool error_seen_before_case = false;
 };
 
 CATCH_REGISTER_LISTENER(CataListener)
@@ -328,7 +355,14 @@ CATCH_REGISTER_LISTENER(CataListener)
 auto main(int argc, const char* argv[]) -> int {
     Catch::Session session;
 
+#if defined(_WIN32)
+    const auto utf8_args = windows_utf8_arguments();
+    if (utf8_args.empty()) { return EXIT_FAILURE; }
+    std::vector<const char*> arg_vec;
+    for (const auto& arg : utf8_args) { arg_vec.push_back(arg.c_str()); }
+#else
     std::vector<const char*> arg_vec(argv, argv + argc);
+#endif
 
     std::vector<mod_id> mods = extract_mod_selection(arg_vec);
     mod_id def_core_mod_id = mod_management::get_default_core_content_pack();

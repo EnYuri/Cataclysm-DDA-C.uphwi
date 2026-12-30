@@ -164,6 +164,9 @@ struct w_map {
 
 bool is_valid_in_w_terrain( point p );
 
+/// Submaps that a skip window processes every tick.
+using activity_skip_fire_submap_list = std::vector<std::pair<dimension_id, tripoint_abs_sm>>;
+
 // There is only one game instance, so losing a few bytes of memory
 // due to padding is not much of a concern.
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
@@ -257,6 +260,7 @@ class game : public submap_load_listener
     private:
         bool is_looking = false;
         std::vector<weak_ptr_fast<draw_callback_t>> draw_callbacks;
+        auto delete_dimension( const dimension_id &dim_id, bool remove_zones ) -> bool;
 
     public:
         // when force_redraw is true, redraw all panel instead of just animated panels
@@ -269,7 +273,7 @@ class game : public submap_load_listener
          * @param next If true, bases it on the vehicle the vehicle will turn to next turn,
          * instead of the one it is currently facing.
          */
-        std::optional<tripoint_rel_ms> get_veh_dir_indicator_location( bool next ) const;
+        std::optional<tripoint_rel_ms> get_veh_dir_indicator_location( bool next );
         void draw_veh_dir_indicator( bool next );
 
         /**
@@ -300,6 +304,8 @@ class game : public submap_load_listener
                                   const std::optional<pocket_dimension_data> &pd_info = std::nullopt,
                                   const std::optional<tripoint_abs_sm> &load_pos = std::nullopt,
                                   const std::function<void()> &pre_load_callback = nullptr );
+        auto delete_dimension( const dimension_id &dim_id ) -> bool;
+        auto reset_dimension( const dimension_id &dim_id ) -> bool;
 
         /**
          * Return the dimension ID the player is currently in.
@@ -387,6 +393,7 @@ class game : public submap_load_listener
          */
         /** @{ */
         monster *place_critter_at( const mtype_id &id, const tripoint_bub_ms &p );
+        bool place_monster_group_at( const mongroup_id &group, const tripoint_bub_ms &center );
         monster *place_critter_at( const shared_ptr_fast<monster> &mon, const tripoint_bub_ms &p );
         monster *place_critter_around( const mtype_id &id, const tripoint_bub_ms &center, int radius );
         monster *place_critter_around( const shared_ptr_fast<monster> &mon, const tripoint_bub_ms &center,
@@ -584,12 +591,12 @@ class game : public submap_load_listener
         npc *find_npc( character_id id );
         /** Makes any nearby NPCs on the overmap active. */
         void load_npcs();
-    private:
         /** Resizes the reality bubble to an explicit target size.
          *  Safe to call mid-session: despawns out-of-range entities, flushes the
          *  submap load-manager work, rebuilds map grid and all dependent caches.
          */
         void resize_reality_bubble_to( int new_size );
+    private:
 
         /** Resizes the reality bubble to match the current REALITY_BUBBLE_SIZE option.
          *  Also clears in_activity_bubble_ so the normal size takes effect immediately.
@@ -681,7 +688,7 @@ class game : public submap_load_listener
         void add_artifact_dreams( );
 
         std::optional<tripoint_bub_ms> find_local_stairs_leading_to( map &mp, const int z_after );
-        void suggest_auto_walk_to_stairs( Character &u, map &m, const std::string &direction );
+        auto suggest_auto_walk_to_stairs( Character &u, map &m, const std::string &direction ) -> bool;
 
         void peek();
         void peek( const tripoint_rel_ms &p );
@@ -947,7 +954,6 @@ class game : public submap_load_listener
         bool grabbed_veh_move( const tripoint_rel_ms &dp );
         auto grabbed_furn_move( const tripoint_rel_ms &dp ) -> bool;
 
-        void control_vehicle(); // Use vehicle controls  '^'
         void examine( const tripoint_bub_ms &p ); // Examine nearby terrain  'e'
         void examine();
 
@@ -962,6 +968,7 @@ class game : public submap_load_listener
         void butcher(); // Butcher a corpse  'B'
         void dissect(); // dissect a corpse
     public:
+        void control_vehicle(); // Use vehicle controls  '^'
         // Places the player at the specified point; hurts feet, lists items etc.
         auto place_player( const tripoint_bub_ms &dest ) -> point_rel_sm;
         void place_player_overmap( const tripoint_abs_omt &om_dest );
@@ -1025,11 +1032,15 @@ class game : public submap_load_listener
          * point to a different monster after calling this (or to no monster at all).
          */
         void despawn_monster( monster &critter );
+        void unload_active_monster( monster &critter );
 
         /**
          * Marks the game as won. Doesn't end the game.
          */
         void win();
+
+        /// Clears the skip window state, so the next do_turn may start a skip window. Tests use it.
+        auto reset_activity_fixed_window() -> void;
 
     private:
         void perhaps_add_random_npc();
@@ -1054,8 +1065,8 @@ class game : public submap_load_listener
         auto can_activity_fixed_window_skip( const time_duration &duration ) -> bool;
         auto has_activity_skip_blocking_npc_state() -> bool;
         auto has_activity_skip_relevant_vehicle() -> bool;
-        auto has_activity_skip_active_fire() -> bool;
-        auto run_activity_skip_batch_turns( int skipped_turns ) -> void;
+        auto run_activity_skip_batch_turns( int skipped_turns,
+                                            const activity_skip_fire_submap_list &fire_submaps ) -> void;
         auto handle_wait_activity_redraw( bool force = false ) -> void;
         auto run_activity_cadence_boundary() -> void;
         void handle_key_blocking_activity(); // Abort reading etc.
@@ -1123,7 +1134,7 @@ class game : public submap_load_listener
 
         Creature *is_hostile_within( int distance );
 
-        bool save_player_data();
+        bool save_player_data( const std::string &character_extension = SAVE_EXTENSION );
         bool save_uistate_data() const;
         // ########################## DATA ################################
     private:
@@ -1318,7 +1329,7 @@ class game : public submap_load_listener
         bool slip_down();
 
         // Set during dimension transitions to prevent temperature/weather code from
-        // accessing partially-loaded map data. Reset to false at the start of the next turn.
+        // accessing partially-loaded map data. Cleared when the transition finishes.
         bool swapping_dimensions = false;
     private:
         /// Sets both current_dimension_id_ and g_active_dimension_id to @p dim_id.
@@ -1362,6 +1373,11 @@ class game : public submap_load_listener
         // Avoid paying the fixed-window proof cost every turn when a long activity is
         // currently ineligible because of nearby simulation state.
         time_point next_activity_fixed_window_check_ = calendar::turn_zero;
+        /// Daylight in steps of 0.25 at the last lightmap build of a skip window boundary, or -1
+        /// after a normal turn.
+        int activity_skip_daylight_step_ = -1;
+        /// The activity whose refusal set next_activity_fixed_window_check_.
+        activity_id activity_fixed_window_refused_;
         bool activity_fixed_window_force_normal_turn_ = false;
 
         // Consecutive turns each dynamic condition has been continuously met.

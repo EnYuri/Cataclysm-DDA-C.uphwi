@@ -57,6 +57,7 @@ bool map_memory::has_memory_for_autodrive( const tripoint_abs_ms &pos )
     const auto p = project_remain<coords::sm>( pos );
     shared_ptr_fast<mm_submap> sm = fetch_submap( p.quotient_tripoint );
     return sm->tile( p.remainder ) != mm_submap::default_tile ||
+           sm->terrain_tile( p.remainder ) != mm_submap::default_tile ||
            sm->symbol( p.remainder ) != mm_submap::default_symbol;
 }
 
@@ -284,71 +285,36 @@ void map_memory::load( const tripoint_abs_ms &pos )
     dbg( DL::Info ) << "[LOAD] Done.";
 }
 
-bool map_memory::save( const tripoint_abs_ms &pos )
+bool map_memory::save()
 {
-    const auto sm_center = project_to<coords::sm>( pos );
-
-    clear_cache();
-
-    dbg( DL::Info ) << "N submaps before save: " << submaps.size();
-
-    // Since mm_submaps are always allocated in regions,
-    // we are certain that each region will be filled.
     std::map<tripoint_abs_mmr, mm_region> regions;
-    for( auto &it : submaps ) {
-        const auto reg = project_to<coords::mmr>( it.first );
-        const auto within_reg = project_remain<coords::mmr>( it.first ).remainder;
-        regions[reg].submaps[within_reg.x()][within_reg.y()] = it.second;
+    for( const auto &[pos, submap] : submaps ) {
+        const auto region = project_remain<coords::mmr>( pos );
+        regions[region.quotient_tripoint].submaps[region.remainder.x()][region.remainder.y()] = submap;
     }
-    submaps.clear();
-
-    const point mm_hsize_p( g_mapsize, g_mapsize );
-    half_open_rectangle<point_abs_sm> rect_keep( sm_center.xy() - mm_hsize_p,
-            sm_center.xy() + mm_hsize_p );
-
-    dbg( DL::Info ) << "[SAVE] Saving memory map around " << sm_center << ". Keeping submaps within "
-                    << rect_keep.p_min << "->" << rect_keep.p_max;
-
-    bool result = true;
-
-    for( auto &it : regions ) {
-        const auto &regp = it.first;
-        mm_region &reg = it.second;
-        if( !reg.is_empty() ) {
-            const auto writer = [&]( std::ostream & fout ) -> void {
-                fout << serialize_wrapper( [&]( JsonOut & jsout )
-                {
-                    reg.serialize( jsout );
-                } );
-            };
-
-            const bool res = g->get_active_world()->write_player_mm_omt( regp, writer );
-            result = result & res;
-        }
-        const auto regp_sm = project_to<coords::sm>( regp );
-        half_open_rectangle<point_abs_sm> rect_reg(
-            regp_sm.xy(),
-            regp_sm.xy() + point_rel_sm( MM_REG_SIZE, MM_REG_SIZE )
-        );
-        if( rect_reg.overlaps( rect_keep ) ) {
-            dbg( DL::Info ) << "Keeping mm_region " << regp << " [" << regp_sm << "]";
-            // Put submaps back
-            for( size_t y = 0; y < MM_REG_SIZE; y++ ) {
-                for( size_t x = 0; x < MM_REG_SIZE; x++ ) {
-                    const auto p = regp_sm + point_rel_sm( x, y );
-                    shared_ptr_fast<mm_submap> &sm = reg.submaps[x][y];
-                    submaps.insert( std::make_pair( p, sm ) );
-                }
-            }
-        } else {
-            dbg( DL::Info ) << "Dropping mm_region " << regp << " [" << regp_sm << "]";
+    for( const auto &[pos, region] : regions ) {
+        if( !region.is_empty() && !g->get_active_world()->write_player_mm_omt( pos,
+        [&]( std::ostream &fout ) {
+            fout << serialize_wrapper( [&]( JsonOut &jsout ) { region.serialize( jsout ); } );
+        } ) ) {
+            return false;
         }
     }
+    return true;
+}
 
-    dbg( DL::Info ) << "[SAVE] Done.";
-    dbg( DL::Info ) << "N submaps after save: " << submaps.size();
-
-    return result;
+void map_memory::prune_after_save( const tripoint_abs_ms &pos )
+{
+    clear_cache();
+    const auto center = project_to<coords::sm>( pos ).xy();
+    const point half_size( g_mapsize, g_mapsize );
+    const half_open_rectangle<point_abs_sm> keep( center - half_size, center + half_size );
+    std::erase_if( submaps, [&]( const auto &entry ) {
+        const auto origin = project_to<coords::sm>( project_to<coords::mmr>( entry.first ) ).xy();
+        const half_open_rectangle<point_abs_sm> region( origin,
+                origin + point_rel_sm( MM_REG_SIZE, MM_REG_SIZE ) );
+        return !region.overlaps( keep );
+    } );
 }
 
 void map_memory::clear()

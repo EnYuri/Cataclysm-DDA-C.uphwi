@@ -2,6 +2,15 @@ set(MAIN_CPP ${CATA_ROOT}/src/main.cpp)
 set(MESSAGES_CPP ${CATA_ROOT}/src/messages.cpp)
 set(RESOURCE_RC ${CATA_ROOT}/src/resource.rc)
 
+if (WIN32)
+    set(RSRC_RC_DEP "${CATA_ROOT}/data/eno.ico")
+    set(RSRC_RC_DEP "${RSRC_RC_DEP};${CATA_ROOT}/data/application_manifest.xml")
+    set_source_files_properties(
+            ${RESOURCE_RC}
+            PROPERTIES
+            OBJECT_DEPENDS "${RSRC_RC_DEP}")
+endif ()
+
 file(GLOB_RECURSE CATACLYSM_BN_SOURCES CONFIGURE_DEPENDS ${CATA_ROOT}/src/*.cpp)
 list(FILTER CATACLYSM_BN_SOURCES EXCLUDE REGEX "/src/(lua|sol|third-party)/")
 
@@ -25,10 +34,10 @@ file(GLOB_RECURSE CATACLYSM_BN_HEADERS CONFIGURE_DEPENDS ${CATA_ROOT}/src/*.h)
 list(FILTER CATACLYSM_BN_HEADERS EXCLUDE REGEX "/src/(lua|sol|third-party)/")
 
 add_subdirectory(lua)
-if (UNIX)
-    target_compile_definitions(liblua PUBLIC LUA_USE_LINUX)
-elseif (APPLE)
+if (APPLE)
     target_compile_definitions(liblua PUBLIC LUA_USE_MACOSX)
+elseif (UNIX)
+    target_compile_definitions(liblua PUBLIC LUA_USE_LINUX)
 elseif (WIN32)
     target_compile_definitions(liblua PUBLIC LUA_USE_WINDOWS)
 endif()
@@ -69,11 +78,6 @@ function(setup_common_target_properties target_name)
     endif ()
 
     target_compile_definitions(${target_name} PUBLIC LUA)
-    if (UNIX)
-        target_compile_definitions(${target_name} PUBLIC LUA_USE_LINUX)
-    elseif (APPLE)
-        target_compile_definitions(${target_name} PUBLIC LUA_USE_MACOSX)
-    endif()
     target_link_libraries(${target_name} PUBLIC libsol)
 
     # Windows-specific libraries
@@ -126,21 +130,67 @@ function(link_sdl_mixer target_name)
     target_compile_definitions(${target_name} PUBLIC SDL_SOUND)
 endfunction()
 
+# Split sources into ones that check TILES, DYNAMIC_ATLAS or SDL_SOUND and ones that compile the same for every build.
+function(cata_split_frontend_sources sources frontend_var shared_var)
+    set(frontend)
+    set(shared)
+    foreach (source IN LISTS sources)
+        file(STRINGS ${source} checks LIMIT_COUNT 1
+            REGEX "^[ \t]*#[ \t]*(if|ifdef|ifndef|elif).*(TILES|DYNAMIC_ATLAS|SDL_SOUND)")
+        if (checks)
+            list(APPEND frontend ${source})
+        else ()
+            list(APPEND shared ${source})
+        endif ()
+    endforeach ()
+    set(${frontend_var} ${frontend} PARENT_SCOPE)
+    set(${shared_var} ${shared} PARENT_SCOPE)
+endfunction()
+
+# Fail the build when a shared source sees TILES, DYNAMIC_ATLAS or SDL_SOUND.
+function(cata_guard_shared_sources target_name)
+    if (NOT MSVC)
+        target_compile_options(${target_name} PRIVATE
+            "SHELL:-include \"${CMAKE_SOURCE_DIR}/build-scripts/shared_source_guard.h\"")
+    endif ()
+endfunction()
+
+cata_split_frontend_sources("${CATACLYSM_BN_SOURCES}" CATACLYSM_BN_FRONTEND_SOURCES CATACLYSM_BN_SHARED_SOURCES)
+
+# Sources that compile the same for tiles and curses build once for both.
+if (TILES OR CURSES)
+    add_library(cataclysm-bn-game OBJECT
+            ${CATACLYSM_BN_SHARED_SOURCES}
+            ${CATACLYSM_BN_HEADERS})
+    target_include_directories(cataclysm-bn-game PUBLIC ${CATA_ROOT}/src)
+    setup_common_target_properties(cataclysm-bn-game)
+    cata_guard_shared_sources(cataclysm-bn-game)
+    if (CATA_SDL)
+        link_sdl_core(cataclysm-bn-game)
+    endif ()
+    if (CATA_SHADERS)
+        add_dependencies(cataclysm-bn-game cata_shaders)
+    endif ()
+endif ()
+
 # Build tiles version if requested
 if (TILES)
     add_library(
             cataclysm-bn-tiles-common OBJECT
-            ${CATACLYSM_BN_SOURCES}
-            ${CATACLYSM_BN_HEADERS})
-    target_include_directories(cataclysm-bn-tiles-common INTERFACE ${CATA_ROOT}/src)
+            ${CATACLYSM_BN_FRONTEND_SOURCES})
+    target_link_libraries(cataclysm-bn-tiles-common PUBLIC cataclysm-bn-game)
 
     if (WIN32)
-        add_definitions(-DUSE_WINMAIN)
         add_executable(
                 cataclysm-bn-tiles WIN32
                 ${MAIN_CPP}
                 ${MESSAGES_CPP}
                 ${RESOURCE_RC})
+        if (MSVC)
+            # Use only our RT_MANIFEST from resource.rc
+            target_link_options(cataclysm-bn-tiles PRIVATE "LINKER:/MANIFEST:NO")
+        endif ()
+        target_compile_definitions(cataclysm-bn-tiles PRIVATE USE_WINMAIN)
     else ()
         add_executable(cataclysm-bn-tiles
                 ${MAIN_CPP}
@@ -155,7 +205,7 @@ if (TILES)
     if (DYNAMIC_ATLAS)
         target_compile_definitions(cataclysm-bn-tiles-common PUBLIC DYNAMIC_ATLAS)
     endif()
-    target_link_libraries(cataclysm-bn-tiles PRIVATE cataclysm-bn-tiles-common)
+    target_link_libraries(cataclysm-bn-tiles PRIVATE cataclysm-bn-tiles-common cataclysm-bn-game)
 
     # Windows specific tiles libraries
     if (WIN32)
@@ -208,15 +258,18 @@ endif ()
 # Build curses version if requested
 if (CURSES)
     add_library(cataclysm-bn-common OBJECT
-            ${CATACLYSM_BN_SOURCES}
-            ${CATACLYSM_BN_HEADERS})
-    target_include_directories(cataclysm-bn-common INTERFACE ${CATA_ROOT}/src)
+            ${CATACLYSM_BN_FRONTEND_SOURCES})
+    target_link_libraries(cataclysm-bn-common PUBLIC cataclysm-bn-game)
 
     if (WIN32)
         add_executable(cataclysm-bn
                 ${MAIN_CPP}
                 ${MESSAGES_CPP}
                 ${RESOURCE_RC})
+        if (MSVC)
+            # Use only our RT_MANIFEST from resource.rc
+            target_link_options(cataclysm-bn PRIVATE "LINKER:/MANIFEST:NO")
+        endif ()
     else ()
         add_executable(cataclysm-bn
                 ${MAIN_CPP}
@@ -226,15 +279,17 @@ if (CURSES)
     setup_common_target_properties(cataclysm-bn-common)
 
     # Curses-specific setup
-    target_include_directories(cataclysm-bn-common PUBLIC ${CURSES_INCLUDE_DIR})
-    target_link_libraries(cataclysm-bn-common PUBLIC ${CURSES_LIBRARIES})
+    if (NOT WIN32)
+        target_include_directories(cataclysm-bn-common PUBLIC ${CURSES_INCLUDE_DIR})
+        target_link_libraries(cataclysm-bn-common PUBLIC ${CURSES_LIBRARIES})
+    endif()
     if (CATA_SDL)
         link_sdl_core(cataclysm-bn-common)
     endif()
     if (SOUND)
         link_sdl_mixer(cataclysm-bn-common)
     endif()
-    target_link_libraries(cataclysm-bn PRIVATE cataclysm-bn-common)
+    target_link_libraries(cataclysm-bn PRIVATE cataclysm-bn-common cataclysm-bn-game)
 
     if (CATA_SHADERS)
         add_dependencies(cataclysm-bn-common cata_shaders)

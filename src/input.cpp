@@ -35,6 +35,7 @@
 #include "ui_manager.h"
 #include "color.h"
 #include "point.h"
+#include "utils/json_files.h"
 
 using std::min; // from <algorithm>
 using std::max;
@@ -118,7 +119,7 @@ void input_manager::init()
     reset_timeout();
 
     // recursively load all keybindings from the data/raw directory
-    for( const auto &file : get_files_from_path( ".json", PATH_INFO::keybindingsdir(), true, true ) ) {
+    for( const auto &file : get_json_files( PATH_INFO::keybindingsdir() ) ) {
         try {
             load( file, false );
         } catch( const JsonError &err ) {
@@ -182,9 +183,10 @@ void input_manager::init()
 
 void input_manager::load( const std::string &file_name, bool is_user_preferences )
 {
-    std::ifstream data_file( file_name.c_str(), std::ifstream::in | std::ifstream::binary );
+    cata_ifstream data_file;
+    data_file.mode( cata_ios_mode::binary ).open( file_name );
 
-    if( !data_file.good() ) {
+    if( !data_file.is_open() ) {
         // Only throw if this is the first file to load, that file _must_ exist,
         // otherwise the keybindings can not be read at all.
         if( action_contexts.empty() ) {
@@ -193,7 +195,7 @@ void input_manager::load( const std::string &file_name, bool is_user_preferences
         return;
     }
 
-    JsonIn jsin( data_file, file_name );
+    JsonIn jsin( *data_file, file_name );
 
     //Crawl through once and create an entry for every definition
     jsin.start_array();

@@ -39,6 +39,7 @@ bool remove_tree( const std::string &path );
  * @return true on success, false on failure.
  */
 bool rename_file( const std::string &old_path, const std::string &new_path );
+bool create_file_exclusively( const std::string &path );
 /**
  * Check if can write to the given directory (write permission, disk space).
  * @return false if cannot write or if unable to check.

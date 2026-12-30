@@ -32,7 +32,11 @@ cmake_dependent_option(DYNAMIC_ATLAS
     "Enable dynamic atlas generation" ON
     TILES OFF
 )
-option(CURSES "Build curses version." "ON")
+if (TILES)
+    option(CURSES "Build curses version." "OFF")
+else ()
+    option(CURSES "Build curses version." "ON")
+endif ()
 option(SOUND "Support for in-game sounds & music." "OFF")
 option(BACKTRACE "Support for printing stack backtraces on crash" "ON")
 option(LIBBACKTRACE "Print backtrace with libbacktrace." "OFF")
@@ -159,10 +163,6 @@ include(CheckCXXCompilerFlag)
 #SET(CMAKE_SHARED_LIBRARY_C_FLAGS "${CMAKE_SHARED_LIBRARY_C_FLAGS} -m32")
 #SET(CMAKE_SHARED_LIBRARY_CXX_FLAGS "${CMAKE_SHARED_LIBRARY_CXX_FLAGS} -m32")
 
-if (NOT CMAKE_FIND_PACKAGE_PREFER_CONFIG)
-    set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
-endif ()
-
 find_package(PkgConfig)
 find_package(SQLite3)
 if (NOT TARGET SQLite3::SQLite3 AND TARGET SQLite::SQLite3)
@@ -203,11 +203,6 @@ else ()
             "Git binary not found. Build version will be set to NULL. \
             Install Git package or use -DGIT_BINARY to set path to git binary.")
     endif ()
-endif ()
-
-# Can't compile curses and tiles build's at same time
-if (TILES)
-    set(CURSES OFF)
 endif ()
 
 if (TILES OR CURSES OR SOUND)
@@ -397,14 +392,18 @@ if (USE_TRACY)
 endif ()
 
 # Check for build types and libraries
+function(cata_find_sdl_package package)
+    # Static SDL extensions resolve dependencies such as WebP inside their config files.
+    set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
+    find_package(${package} CONFIG QUIET)
+    set(${package}_FOUND "${${package}_FOUND}" PARENT_SCOPE)
+endfunction()
+
 if (CATA_SDL)
     message(STATUS "Searching for SDL3 library --")
-    if (NOT CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+    if (NOT TARGET SDL3::SDL3 AND NOT TARGET SDL3::SDL3-static)
         if (NOT BUILD_SDL3)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
-            # ^^ Use sdl3-config.cmake provided by the system or VCPKG
-            find_package(SDL3 CONFIG)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+            cata_find_sdl_package(SDL3)
         endif ()
         if(NOT SDL3_FOUND)
             message("Installing SDL3 from Source")
@@ -417,6 +416,11 @@ if (CATA_SDL)
                     EXCLUDE_FROM_ALL
             )
             FetchContent_MakeAvailable(SDL3)
+            # SDL compiles with a PCH. Clang writes a timestamp into it, so ccache misses every SDL file on every build.
+            if (TARGET SDL3-shared)
+                target_compile_options(SDL3-shared PRIVATE
+                        "$<$<COMPILE_LANG_AND_ID:C,Clang,AppleClang>:SHELL:-Xclang -fno-pch-timestamp>")
+            endif ()
             if (DYNAMIC_LINKING)
                 install(TARGETS SDL3-shared DESTINATION lib)
             endif ()
@@ -449,76 +453,7 @@ if (CATA_SDL)
 
     if (NOT SHADERCROSS_EXE AND BUILD_SHADERCROSS AND NOT APPLE)
         message(STATUS "Installing SDL_shadercross from Source")
-        FetchContent_Declare(
-                SDL3_SHADERCROSS
-                GIT_REPOSITORY https://github.com/libsdl-org/SDL_shadercross.git
-                GIT_TAG main
-                GIT_SHALLOW TRUE
-                GIT_SUBMODULES_RECURSE TRUE
-        )
-        FetchContent_GetProperties(SDL3_SHADERCROSS)
-        if (NOT sdl3_shadercross_POPULATED)
-            cmake_policy(PUSH)
-            if (POLICY CMP0169)
-                cmake_policy(SET CMP0169 OLD)
-            endif ()
-            FetchContent_Populate(SDL3_SHADERCROSS)
-            cmake_policy(POP)
-        endif ()
-
-        set(SHADERCROSS_DXC_ROOT "${sdl3_shadercross_BINARY_DIR}/DirectXShaderCompiler-binaries")
-        set(DXC_ROOT "${SHADERCROSS_DXC_ROOT}")
-        include("${sdl3_shadercross_SOURCE_DIR}/build-scripts/download-prebuilt-DirectXShaderCompiler.cmake")
-        set(DirectXShaderCompiler_ROOT "${SHADERCROSS_DXC_ROOT}")
-        if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
-            set(DirectXShaderCompiler_INCLUDE_PATH "${SHADERCROSS_DXC_ROOT}/linux/include/dxc")
-            set(DirectXShaderCompiler_dxcompiler_LIBRARY "${SHADERCROSS_DXC_ROOT}/linux/lib/libdxcompiler.so")
-            set(DirectXShaderCompiler_dxil_LIBRARY "${SHADERCROSS_DXC_ROOT}/linux/lib/libdxil.so")
-        endif ()
-
-        set(CATA_SAVED_CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-        set(CATA_SAVED_CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-        set(CATA_SAVED_CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-        set(CMAKE_C_FLAGS "")
-        set(CMAKE_CXX_FLAGS "")
-        set(CMAKE_CXX_FLAGS_DEBUG "")
-
-        set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
-        set(SPIRV_CROSS_SKIP_INSTALL ON)
-        set(SPIRV_CROSS_CLI OFF)
-        set(SPIRV_CROSS_ENABLE_TESTS OFF)
-        set(SPIRV_CROSS_STATIC ON)
-        set(SPIRV_CROSS_SHARED OFF)
-        set(SPIRV_CROSS_FORCE_PIC ON)
-        add_subdirectory(
-                "${sdl3_shadercross_SOURCE_DIR}/external/SPIRV-Cross"
-                "${sdl3_shadercross_BINARY_DIR}/external/SPIRV-Cross"
-                EXCLUDE_FROM_ALL)
-        if (TARGET spirv-cross-c AND NOT TARGET spirv_cross_c)
-            add_library(spirv_cross_c ALIAS spirv-cross-c)
-        endif ()
-
-        set(SDLSHADERCROSS_CLI ON)
-        set(SDLSHADERCROSS_DXC ON)
-        set(SDLSHADERCROSS_INSTALL OFF)
-        set(SDLSHADERCROSS_SHARED ON)
-        set(SDLSHADERCROSS_STATIC OFF)
-        set(SDLSHADERCROSS_SPIRVCROSS_SHARED OFF)
-        set(SDLSHADERCROSS_TESTS OFF)
-        set(SDLSHADERCROSS_VENDORED OFF)
-        set(SDLSHADERCROSS_WERROR OFF)
-
-        add_subdirectory(
-                "${sdl3_shadercross_SOURCE_DIR}"
-                "${sdl3_shadercross_BINARY_DIR}"
-                EXCLUDE_FROM_ALL)
-        set(CMAKE_C_FLAGS "${CATA_SAVED_CMAKE_C_FLAGS}")
-        set(CMAKE_CXX_FLAGS "${CATA_SAVED_CMAKE_CXX_FLAGS}")
-        set(CMAKE_CXX_FLAGS_DEBUG "${CATA_SAVED_CMAKE_CXX_FLAGS_DEBUG}")
-        set_target_properties(shadercross PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${sdl3_shadercross_BINARY_DIR}")
-
-        set(SHADERCROSS_EXE $<TARGET_FILE:shadercross>)
-        set(SHADERCROSS_TARGET shadercross)
+        include(build-scripts/Shadercross.cmake)
     endif ()
 
     file(MAKE_DIRECTORY "${CATA_ROOT}/data/shaders")
@@ -612,12 +547,9 @@ endif()
 if (TILES)
     # Find SDL3_ttf & SDL3_image for tile rendering
     message(STATUS "Searching for SDL3_ttf library --")
-    if (NOT CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+    if (NOT TARGET SDL3_ttf::SDL3_ttf AND NOT TARGET SDL3_ttf::SDL3_ttf-static)
         if (NOT BUILD_SDL3)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
-            # ^^ Use sdl3_ttf-config.cmake provided by the system or VCPKG
-            find_package(SDL3_ttf CONFIG)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+            cata_find_sdl_package(SDL3_ttf)
         endif ()
         if(NOT SDL3_ttf_FOUND)
             message("Installing SDL3_ttf from Source")
@@ -645,12 +577,9 @@ if (TILES)
     endif ()
 
     message(STATUS "Searching for SDL3_image library --")
-    if (NOT CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+    if (NOT TARGET SDL3_image::SDL3_image AND NOT TARGET SDL3_image::SDL3_image-static)
         if (NOT BUILD_SDL3)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
-            # ^^ Use sdl3_image-config.cmake provided by the system or VCPKG
-            find_package(SDL3_image CONFIG)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+            cata_find_sdl_package(SDL3_image)
         endif ()
         if(NOT SDL3_image_FOUND)
             message("Installing SDL3_image from Source")
@@ -677,10 +606,9 @@ if (TILES)
                  or try compiling without -DTILES=1 for a text-only compilation. \
                  See docs/en/dev/guides/building/cmake.md for details and more info.")
     endif ()
-    add_definitions(-DTILES)
 endif ()
 
-if (CURSES)
+if (CURSES AND NOT WIN32)
     # Find the ncurses library for a text based compile
     message(STATUS "Searching for Curses library --")
     set(CURSES_NEED_NCURSES TRUE)
@@ -707,12 +635,9 @@ if (SOUND)
 
     # Sound requires SDL_mixer library
     message(STATUS "Searching for SDL3_mixer library --")
-    if (NOT CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+    if (NOT TARGET SDL3_mixer::SDL3_mixer AND NOT TARGET SDL3_mixer::SDL3_mixer-static)
         if (NOT BUILD_SDL3)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
-            # ^^ Use sdl3_mixer-config.cmake provided by the system or VCPKG
-            find_package(SDL3_mixer CONFIG)
-            set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+            cata_find_sdl_package(SDL3_mixer)
         endif ()
         if(NOT SDL3_mixer_FOUND)
             message("Installing SDL3_mixer from Source")
@@ -924,7 +849,7 @@ endif()
 
 if (WIN32 AND CATA_SDL AND TARGET cata_windows_lavapipe_runtime)
     install(DIRECTORY "${CATA_WINDOWS_LAVAPIPE_RUNTIME_DIR}/"
-        DESTINATION "mesa/x64")
+        DESTINATION "mesa/${CATA_WINDOWS_LAVAPIPE_ARCH}")
 endif()
 
 if (APPLE AND RELEASE AND (TILES OR CURSES))
@@ -960,8 +885,9 @@ if (APPLE AND RELEASE AND (TILES OR CURSES))
         list(APPEND CATA_OSX_COPY_RESOURCE_COMMANDS
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CATA_ROOT}/data/sound" "${CATA_OSX_DATA_DIR}/sound")
     endif()
-    if (CURSES)
-        find_library(CATA_OSX_NCURSESW_LIBRARY NAMES ncursesw REQUIRED)
+    find_library(CATA_OSX_NCURSESW_LIBRARY NAMES ncursesw)
+    # Copy ncursesw only when it is a shared library. Universal builds link a static ncurses into the game.
+    if (NOT TILES AND CATA_OSX_NCURSESW_LIBRARY MATCHES "\\.dylib$")
         find_library(CATA_OSX_FORMW_LIBRARY NAMES formw REQUIRED)
         file(REAL_PATH "${CATA_OSX_NCURSESW_LIBRARY}" CATA_OSX_NCURSESW_LIBRARY)
         file(REAL_PATH "${CATA_OSX_FORMW_LIBRARY}" CATA_OSX_FORMW_LIBRARY)
@@ -982,14 +908,21 @@ if (APPLE AND RELEASE AND (TILES OR CURSES))
             list(APPEND CATA_OSX_FRAMEWORK_NAMES SDL3_mixer)
         endif()
         foreach (CATA_OSX_FRAMEWORK_NAME ${CATA_OSX_FRAMEWORK_NAMES})
+            # Use cp -R to keep the framework symlinks. cmake -E copy_directory follows them.
             list(APPEND CATA_OSX_COPY_FRAMEWORK_COMMANDS
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
-                    "${CATA_OSX_FRAMEWORKS_DIR}/${CATA_OSX_FRAMEWORK_NAME}.framework"
-                    "${CATA_OSX_RESOURCES_DIR}/${CATA_OSX_FRAMEWORK_NAME}.framework")
+                COMMAND cp -R "${CATA_OSX_FRAMEWORKS_DIR}/${CATA_OSX_FRAMEWORK_NAME}.framework" "${CATA_OSX_RESOURCES_DIR}/")
         endforeach()
+        # Load the frameworks through @rpath from the game directory. osx-app copies them there.
+        # A tiles build with CURSES=ON also packages cataclysm-bn into a curses app.
+        foreach (CATA_OSX_RPATH_TARGET cataclysm-bn-tiles cataclysm-bn)
+            if (TARGET ${CATA_OSX_RPATH_TARGET})
+                set_property(TARGET ${CATA_OSX_RPATH_TARGET} APPEND PROPERTY BUILD_RPATH "@executable_path")
+            endif ()
+        endforeach ()
     endif()
 
-    if (DYNAMIC_LINKING)
+    # Run dylibbundler only for Homebrew SDL libraries. Copy SDL frameworks whole (see above).
+    if (DYNAMIC_LINKING AND NOT CATA_OSX_FRAMEWORKS_DIR)
         find_program(CATA_OSX_DYLIBBUNDLER dylibbundler REQUIRED)
         set(CATA_OSX_BUNDLE_RUNTIME_COMMANDS
             COMMAND "${CATA_OSX_DYLIBBUNDLER}" -od -b

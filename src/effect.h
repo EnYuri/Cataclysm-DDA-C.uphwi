@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -62,8 +63,6 @@ struct caused_effect {
         bodypart_str_id bp = bodypart_str_id::NULL_ID();
         bool inherit_body_part = true;
 
-        void load_decay( const JsonObject &jo );
-
         auto tie() const {
             return std::tie( type, intensity_requirement, allow_on_decay, allow_on_remove,
                              duration, inherit_duration, intensity, inherit_intensity );
@@ -72,7 +71,6 @@ struct caused_effect {
         bool operator==( const caused_effect &rhs ) const {
             return tie() == rhs.tie();
         }
-    private:
         void load( const JsonObject &jo );
 };
 
@@ -85,6 +83,7 @@ class effect_type
         effect_type() = default;
 
         efftype_id id;
+        bool was_loaded = false;
 
         /** Returns if an effect is good or bad for message display. */
         effect_rating get_rating() const;
@@ -137,16 +136,12 @@ class effect_type
 
         /** Loading helper functions */
         bool load_mod_data( const JsonObject &jo, const std::string &member );
-        bool load_miss_msgs( const JsonObject &jo, const std::string &member );
-        bool load_decay_msgs( const JsonObject &jo, const std::string &member );
 
         /** Registers the effect in the global map */
         static void register_ma_buff_effect( const effect_type &eff );
 
         /** Check if the effect type has the specified flag */
         bool has_flag( const flag_id &flag ) const;
-
-        static void check_consistency();
 
         LUA_TYPE_OPS( effect_type, id );
 
@@ -212,11 +207,25 @@ class effect_type
         std::vector<caused_effect> effects_on_remove;
 
         /** Key tuple order is:("base_mods"/"scaling_mods", reduced: bool, type of mod: "STR", desired argument: "tick") */
+        std::unordered_set<std::string> mod_data_types;
         std::unordered_map <
         std::tuple<std::string, bool, std::string, std::string>, double, cata::tuple_hash > mod_data;
 
         std::vector<enchantment> base_enchantments;
         std::vector<enchantment> scaling_enchantments;
+    public:
+        static void load_effect_types( const JsonObject &jo, const std::string &src );
+
+        void load( const JsonObject &jo, const std::string &src );
+
+        static void check_consistency();
+        static void finalize_all();
+
+        void check() const;
+
+        static auto get_all() -> const std::vector<effect_type> &;
+
+        static void reset();
 };
 
 class effect

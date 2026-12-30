@@ -1,5 +1,7 @@
 #include "weather.h"
 
+#include "../overmap/overmap.h"
+#include "../overmap/overmapbuffer.h"
 #include "action_time_scale.h"
 #include "activity_time_cadence.h"
 #include "assign.h"
@@ -23,8 +25,6 @@
 #include "math_defines.h"
 #include "messages.h"
 #include "options.h"
-#include "overmap.h"
-#include "overmapbuffer.h"
 #include "point.h"
 #include "point_float.h"
 #include "profile.h"
@@ -39,17 +39,21 @@
 #include "units_temperature.h"
 #include "vehicle/vpart_position.h"
 #include "weather_gen.h"
+#include "wind_power.h"
 #include "world_type.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <ranges>
 #include <string>
 #include <vector>
 
 static const activity_id ACT_WAIT_WEATHER("ACT_WAIT_WEATHER");
+
+static const bionic_id bio_sunglasses("bio_sunglasses");
 
 static const efftype_id effect_glare("glare");
 static const efftype_id effect_sleep("sleep");
@@ -86,7 +90,7 @@ static auto is_player_outside() -> bool {
 void glare(const weather_type_id& w) {
     // General prepequisites for glare
     if (!is_player_outside() || !g->is_in_sunlight(g->u.bub_pos()) || g->u.in_sleep_state()
-        || g->u.worn_with_flag(json_flag_SUN_GLASSES)
+        || g->u.worn_with_flag(json_flag_SUN_GLASSES) || g->u.has_bionic(bio_sunglasses)
         || g->u.has_enchantment_flag(ench_flag_ANTIGLARE) || g->u.is_blind()) {
         return;
     }
@@ -153,6 +157,10 @@ auto current_weather(const tripoint_abs_ms& location, const time_point& t)
     -> const weather_type_id& {
     const weather_manager& weather = get_weather();
     const auto wgen = weather.get_cur_weather_gen();
+    if (const weather_type_id* omt_override =
+            weather.get_omt_weather_override(project_to<coords::omt>(location), t)) {
+        return *omt_override;
+    }
     if (weather.weather_override) { return weather.weather_override; }
     return wgen.get_weather_conditions(location, t, g->get_seed());
 }
@@ -176,12 +184,14 @@ auto sum_conditions(const time_point& start, const time_point& end, const tripoi
         proc_weather_sum(wtype, data, t, tick_size);
         const weather_manager& weather = get_weather();
         data.wind_amount +=
-            get_local_windpower(
-                weather.windspeed,
+            std::lround(units::to_kmh(get_local_windpower({
+                .windpower = weather.windspeed,
                 // TODO: fix point types
-                get_overmapbuffer(get_avatar().get_dimension())
-                    .ter(tripoint_abs_omt(project_to<coords::omt>(location))),
-                location, weather.winddirection, false)
+                .omter = get_overmapbuffer(get_avatar().get_dimension())
+                             .ter(tripoint_abs_omt(project_to<coords::omt>(location))),
+                .location = location,
+                .winddirection = weather.winddirection,
+            })))
             * to_turns<int>(tick_size);
     }
     return data;
@@ -550,20 +560,15 @@ void handle_bulk_weather_field_decay(const weather_type_id& w, int turns) {
     ZoneScoped;
     if (w->rains && w->precip != precip_class::none) {
         fill_water_collectors(precip_mm_per_hour(w->precip), w->acidic);
-        int wetness = 0;
         time_duration decay_time = 60_turns;
         if (w->precip == precip_class::very_light) {
-            wetness = 5;
             decay_time = 5_turns;
         } else if (w->precip == precip_class::light) {
-            wetness = 30;
             decay_time = 15_turns;
         } else if (w->precip == precip_class::medium) {
-            wetness = 45;
             decay_time = 30_turns;
         } else if (w->precip == precip_class::heavy) {
             decay_time = 45_turns;
-            wetness = 60;
         }
         g->m.decay_fields_and_scent(decay_time * turns);
     }
@@ -611,8 +616,7 @@ constexpr int NUM_FORECAST_PERIODS = 6;
 struct forecast_period {
     units::temperature temp_high = -100_f;
     units::temperature temp_low = 100_f;
-    const weather_type* type = nullptr;
-    int type_priority = 1;
+    std::map<weather_type_id, int> type_counts;
     weekdays week_day = weekdays::MONDAY;
     bool is_day = false;
 };
@@ -701,17 +705,15 @@ auto weather_forecast(const point_abs_sm& abs_sm_pos) -> std::string {
 
         w_point w = wgen.get_weather(abs_ms_pos, last_hour, g->get_seed());
         const weather_type_id& new_type = wgen.get_weather_conditions(w);
-        int new_priority = wgen.forecast_priority(new_type);
-        if (!period.type || new_priority > period.type_priority) {
-            period.type_priority = new_priority;
-            period.type = &new_type.obj();
-        }
+        period.type_counts[new_type] += 1;
         period.temp_high = std::max(period.temp_high, w.temperature);
         period.temp_low = std::min(period.temp_low, w.temperature);
     }
 
     for (int i = 0; i < NUM_FORECAST_PERIODS; i++) {
         const forecast_period& period = periods[i];
+        const weather_type_id& representative_weather = wgen.choose_representative_weather(
+            period.type_counts);
         std::string day;
         if (i == 0) {
             if (period.is_day) {
@@ -730,7 +732,7 @@ auto weather_forecast(const point_abs_sm& abs_sm_pos) -> std::string {
         weather_report += string_format(
             //~ %1 is day or night of week (e.g. "Monday", or "Friday Night"),
             //~ %2 is weather type, %3 and %4 are temperatures.
-            _("%1$s, between %3$s and %4$s, %2$s.\n"), day, period.type->name,
+            _("%1$s, between %3$s and %4$s, %2$s.\n"), day, representative_weather->name,
             print_temperature(period.temp_high), print_temperature(period.temp_low));
     }
 
@@ -777,28 +779,32 @@ auto print_pressure(double pressure, int decimals) -> std::string {
     return string_format(pgettext("air pressure in kPa", "%s kPa"), ret);
 }
 
-static auto local_windchill_lowtemp(double temperature_f, double, double wind_mph) -> double {
+namespace {
+
+auto local_windchill_lowtemp(const windchill_options& opts) -> double {
     /// Model 1, cold wind chill (only valid for temps below 50F)
     /// Is also used as a standard in North America.
 
-    // This model fails when wind is less than 3 mph
-    double wind_mph_lowcapped = std::max(3.0, wind_mph);
+    // This model fails when wind is less than 4.8 km/h
+    const auto wind_kmh = std::max(4.8, units::to_kmh(opts.wind));
+    const auto temperature_c = units::fahrenheit_to_celsius(opts.temperature_f);
 
     // Temperature is removed at the end, because get_local_windchill is meant to calculate the
     // difference. Source :
     // http://en.wikipedia.org/wiki/Wind_chill#North_American_and_United_Kingdom_wind_chill_index
-    return 35.74 + 0.6215 * temperature_f - 35.75 * std::pow(wind_mph_lowcapped, 0.16)
-         + 0.4275 * temperature_f * std::pow(wind_mph_lowcapped, 0.16) - temperature_f;
+    const auto windchill_c =
+        13.12 + 0.6215 * temperature_c - 11.37 * std::pow(wind_kmh, 0.16)
+        + 0.3965 * temperature_c * std::pow(wind_kmh, 0.16) - temperature_c;
+    // Convert the difference to Fahrenheit.
+    return windchill_c * 9 / 5;
 }
 
-static auto local_windchill_hightemp(double temperature_f, double humidity, double wind_mph)
-    -> double {
+auto local_windchill_hightemp(const windchill_options& opts) -> double {
     /// Model 2, warm wind chill
 
     // Source : http://en.wikipedia.org/wiki/Wind_chill#Australian_Apparent_Temperature
-    // Convert to meters per second.
-    double wind_meters_per_sec = wind_mph * 0.44704;
-    double temperature_c = units::fahrenheit_to_celsius(temperature_f);
+    const auto wind_meters_per_sec = units::to_meters_per_second(opts.wind);
+    const auto temperature_c = units::fahrenheit_to_celsius(opts.temperature_f);
 
     // Cap the vapor pressure term to 50C of extra heat, as this term
     // otherwise grows logistically to an asymptotic value of about 2e7
@@ -808,7 +814,7 @@ static auto local_windchill_hightemp(double temperature_f, double humidity, doub
     double windchill_c =
         0.33
             * std::min<float>(
-                150.00, humidity / 100.00 * 6.105
+                150.00, opts.humidity / 100.00 * 6.105
                             * std::exp(17.27 * temperature_c / (237.70 + temperature_c)))
         - 0.70 * wind_meters_per_sec - 4.00;
     // Convert to Fahrenheit, but omit the '+ 32' because we are only dealing with a piece of the
@@ -816,51 +822,54 @@ static auto local_windchill_hightemp(double temperature_f, double humidity, doub
     return windchill_c * 9 / 5;
 }
 
-auto get_local_windchill(double temperature_f, double humidity, double wind_mph) -> int {
+} // namespace
+
+auto get_local_windchill(const windchill_options& opts) -> int {
     // The function must be continuous and strictly non-decreasing with temperature
     constexpr double low_temp = 30.0;
     constexpr double high_temp = 70.0;
-    if (temperature_f >= high_temp) {
-        return std::ceil(local_windchill_hightemp(temperature_f, humidity, wind_mph));
-    }
+    if (opts.temperature_f >= high_temp) { return std::ceil(local_windchill_hightemp(opts)); }
 
     // lerp-ing both functions results in a non-monotonous function
-    double windchill_f_hightemp = local_windchill_hightemp(high_temp, humidity, wind_mph);
-    double windchill_f_lowtemp =
-        std::min(windchill_f_hightemp, local_windchill_lowtemp(low_temp, humidity, wind_mph));
+    const auto windchill_f_hightemp = local_windchill_hightemp(
+        {.temperature_f = high_temp, .humidity = opts.humidity, .wind = opts.wind});
+    const auto lowtemp = local_windchill_lowtemp({.temperature_f = low_temp, .wind = opts.wind});
+    const auto windchill_f_lowtemp = std::min(windchill_f_hightemp, lowtemp);
 
-    double t = (temperature_f - low_temp) / (high_temp - low_temp);
-    return std::ceil(
-        lerp(std::min(windchill_f_lowtemp, windchill_f_hightemp), windchill_f_hightemp, t));
+    const auto t = (opts.temperature_f - low_temp) / (high_temp - low_temp);
+    // Do not use `lerp`: with equal ends a, (1 - t) * a + t * a is not exactly a. If a is a whole
+    // number, e.g. -10 at 8 km/h, `ceil` then jumps between -10 and -9 as t changes.
+    return std::ceil(windchill_f_lowtemp + (windchill_f_hightemp - windchill_f_lowtemp) * t);
 }
 
-auto get_wind_color(double windpower) -> nc_color {
+auto get_wind_color(units::speed wind) -> nc_color {
+    const auto windpower = std::lround(units::to_kmh(wind));
     nc_color windcolor;
     if (windpower < 1) {
         windcolor = c_dark_gray;
-    } else if (windpower < 3) {
+    } else if (windpower < 6) {
         windcolor = c_dark_gray;
-    } else if (windpower < 7) {
-        windcolor = c_light_gray;
     } else if (windpower < 12) {
         windcolor = c_light_gray;
-    } else if (windpower < 18) {
+    } else if (windpower < 20) {
+        windcolor = c_light_gray;
+    } else if (windpower < 29) {
         windcolor = c_blue;
-    } else if (windpower < 24) {
+    } else if (windpower < 39) {
         windcolor = c_blue;
-    } else if (windpower < 31) {
+    } else if (windpower < 50) {
         windcolor = c_light_blue;
-    } else if (windpower < 38) {
+    } else if (windpower < 62) {
         windcolor = c_light_blue;
-    } else if (windpower < 46) {
+    } else if (windpower < 75) {
         windcolor = c_cyan;
-    } else if (windpower < 54) {
+    } else if (windpower < 89) {
         windcolor = c_cyan;
-    } else if (windpower < 63) {
+    } else if (windpower < 103) {
         windcolor = c_light_cyan;
-    } else if (windpower < 72) {
+    } else if (windpower < 118) {
         windcolor = c_light_cyan;
-    } else if (windpower > 72) {
+    } else {
         windcolor = c_white;
     }
     return windcolor;
@@ -949,59 +958,51 @@ auto get_local_humidity(double humidity, const weather_type_id& weather, bool sh
     return tmphumidity;
 }
 
-auto get_local_windpower(
-    double windpower, const oter_id& omter, const tripoint_abs_ms& location,
-    const int& winddirection, bool sheltered) -> double {
+auto get_local_windpower(const local_wind_options& opts) -> units::speed {
     /**
      *  A player is sheltered if he is underground, in a car, or indoors.
      **/
-    if (sheltered) { return 0; }
-    rl_vec2d windvec = convert_wind_to_coord(winddirection);
-    int tmpwind = static_cast<int>(windpower);
-    tripoint_abs_ms triblocker(location + point(windvec.x, windvec.y));
-    // Over map terrain may modify the effect of wind.
-    if (is_ot_match("forest", omter, ot_match_type::type)
-        || is_ot_match("forest_water", omter, ot_match_type::type)) {
-        tmpwind = tmpwind / 2;
-    }
-    if (location.z() > 0) { tmpwind = tmpwind + (location.z() * std::min(5, tmpwind)); }
-    // An adjacent wall will block wind
-    if (is_wind_blocker(abs_to_bub(triblocker))) { tmpwind = tmpwind / 10; }
-    return static_cast<double>(tmpwind);
+    if (opts.sheltered) { return {}; }
+    const auto wind = open_windpower(opts);
+    const auto blocked = is_wind_blocker(
+        abs_to_bub(wind_blocker_pos(opts.location, opts.winddirection)));
+    return blocked ? wind / 10 : wind;
 }
 
 auto is_wind_blocker(const tripoint_bub_ms& location) -> bool {
     return g->m.has_flag("BLOCK_WIND", location);
 }
 
-// Description of Wind Speed - https://en.wikipedia.org/wiki/Beaufort_scale
-auto get_wind_desc(double windpower) -> std::string {
+// Beaufort scale in km/h:
+// https://www.canada.ca/en/environment-climate-change/services/general-marine-weather-information/understanding-forecasts/beaufort-wind-scale-table.html
+auto get_wind_desc(units::speed wind) -> std::string {
+    const auto windpower = std::lround(units::to_kmh(wind));
     std::string winddesc;
     if (windpower < 1) {
         winddesc = _("Calm Air");
-    } else if (windpower <= 3) {
+    } else if (windpower <= 5) {
         winddesc = _("Light Air");
-    } else if (windpower <= 7) {
+    } else if (windpower <= 11) {
         winddesc = _("Light Breeze");
-    } else if (windpower <= 12) {
+    } else if (windpower <= 19) {
         winddesc = _("Gentle Breeze");
-    } else if (windpower <= 18) {
+    } else if (windpower <= 28) {
         winddesc = _("Moderate Breeze");
-    } else if (windpower <= 24) {
-        winddesc = _("Fresh Breeze");
-    } else if (windpower <= 31) {
-        winddesc = _("Strong Breeze");
     } else if (windpower <= 38) {
+        winddesc = _("Fresh Breeze");
+    } else if (windpower <= 49) {
+        winddesc = _("Strong Breeze");
+    } else if (windpower <= 61) {
         winddesc = _("Moderate Gale");
-    } else if (windpower <= 46) {
+    } else if (windpower <= 74) {
         winddesc = _("Gale");
-    } else if (windpower <= 54) {
+    } else if (windpower <= 88) {
         winddesc = _("Strong Gale");
-    } else if (windpower <= 63) {
+    } else if (windpower <= 102) {
         winddesc = _("Whole Gale");
-    } else if (windpower <= 72) {
+    } else if (windpower <= 117) {
         winddesc = _("Violent Storm");
-    } else if (windpower > 72) {
+    } else {
         // Anything above Whole Gale is very unlikely to happen and has no additional effects.
         winddesc = _("Hurricane");
     }
@@ -1051,22 +1052,98 @@ auto weather_manager::get_cur_weather_gen() const -> const weather_generator& {
     return settings.weather;
 }
 
+auto weather_manager::get_omt_weather_override(
+    const tripoint_abs_omt& location,
+    const time_point& when) const -> const weather_type_id*
+{
+    const auto iter = omt_weather_overrides.find(location.xy());
+    if (iter == omt_weather_overrides.end()) { return nullptr; }
+    if (is_omt_weather_override_expired(iter->second, when)) { return nullptr; }
+    return &iter->second.weather;
+}
+
+auto weather_manager::has_omt_weather_override(
+    const tripoint_abs_omt& location, const time_point& when) const -> bool {
+    return get_omt_weather_override(location, when) != nullptr;
+}
+
+auto weather_manager::set_omt_weather_override(const omt_weather_override_options& opts) -> void {
+    prune_expired_omt_weather_overrides();
+    for (const tripoint_abs_omt& location : points_in_radius(opts.center, opts.radius)) {
+        omt_weather_overrides.insert_or_assign(
+            location.xy(),
+            omt_weather_override{
+                .weather = opts.weather,
+                .expires_at = opts.expires_at,
+            });
+    }
+}
+
+auto weather_manager::clear_omt_weather_override(const tripoint_abs_omt& center, const int radius)
+    -> void {
+    prune_expired_omt_weather_overrides();
+    for (const tripoint_abs_omt& location : points_in_radius(center, radius)) {
+        omt_weather_overrides.erase(location.xy());
+    }
+}
+
+auto weather_manager::clear_all_omt_weather_overrides() -> void { omt_weather_overrides.clear(); }
+
+auto weather_manager::is_omt_weather_override_expired(
+    const omt_weather_override& override, const time_point& when) const -> bool {
+    return override.expires_at && when >= *override.expires_at;
+}
+
+auto weather_manager::get_next_omt_weather_override_expiration() const
+    -> std::optional<time_point> {
+    std::optional<time_point> earliest_expiration = std::nullopt;
+    for (const auto& override : omt_weather_overrides | std::views::values) {
+        if (!override.expires_at) { continue; }
+        if (!earliest_expiration || *override.expires_at < *earliest_expiration) {
+            earliest_expiration = override.expires_at;
+        }
+    }
+    return earliest_expiration;
+}
+
+auto weather_manager::prune_expired_omt_weather_overrides() -> void {
+    std::erase_if(omt_weather_overrides, [&](const auto& entry) {
+        return is_omt_weather_override_expired(entry.second, calendar::turn);
+    });
+}
+
+auto weather_manager::needs_forced_position_refresh(const tripoint_abs_ms& current_pos) const
+    -> bool {
+    if (weather_id == weather_type_id::NULL_ID()) { return true; }
+    return project_to<coords::sm>(current_pos) != project_to<coords::sm>(last_weather_position);
+}
+
 void weather_manager::update_weather() {
     ZoneScoped;
 
+    const tripoint_abs_ms current_pos = g->u.abs_pos();
+    prune_expired_omt_weather_overrides();
     w_point& w = weather_precise;
     winddirection = wind_direction_override.value_or(w.winddirection);
-    windspeed = windspeed_override.value_or(w.windpower);
-    if (weather_id && calendar::turn < nextweather) { return; }
+    windspeed = windspeed_override.value_or(units::from_kmh(static_cast<int>(w.windpower)));
+    if (weather_id && calendar::turn < nextweather && !needs_forced_position_refresh(current_pos)) {
+        return;
+    }
 
     const weather_generator& weather_gen = get_cur_weather_gen();
-    w = weather_gen.get_weather(g->u.abs_pos(), calendar::turn, g->get_seed());
+    w = weather_gen.get_weather(current_pos, calendar::turn, g->get_seed());
     weather_type_id old_weather = weather_id;
-    weather_id = weather_override ? weather_override : weather_gen.get_weather_conditions(w);
+    if (const weather_type_id* omt_override =
+            get_omt_weather_override(project_to<coords::omt>(current_pos), calendar::turn)) {
+        weather_id = *omt_override;
+    } else {
+        weather_id = weather_override ? weather_override : weather_gen.get_weather_conditions(w);
+    }
     if (!g->u.has_artifact_with(AEP_BAD_WEATHER)) { weather_override = weather_type_id::NULL_ID(); }
 
     sfx::do_ambient();
     temperature = w.temperature;
+    last_weather_position = current_pos;
     lightning_active = false;
     // Check weather every few turns, instead of every turn.
     // TODO: predict when the weather changes and use that time.
@@ -1075,6 +1152,10 @@ void weather_manager::update_weather() {
     nextweather = time_point::from_turn(
         (to_turn<int>(max_to_next_weather) / to_turns<int>(weather_refresh_rate))
         * to_turns<int>(weather_refresh_rate));
+    if (const auto earliest_expiration = get_next_omt_weather_override_expiration();
+        earliest_expiration && *earliest_expiration < nextweather) {
+        nextweather = *earliest_expiration;
+    }
     if (weather_id != old_weather && weather_id->dangerous && g->get_levz() >= 0
         && get_map().is_outside(g->u.bub_pos()) && !g->u.has_activity(ACT_WAIT_WEATHER)) {
         g->cancel_activity_or_ignore_query(
@@ -1094,7 +1175,7 @@ void weather_manager::update_weather() {
     }
 
     water_temperature = weather_gen.get_water_temperature(
-        tripoint_abs_ms(g->u.abs_pos()), calendar::turn, calendar::config, g->get_seed());
+        current_pos, calendar::turn, calendar::config, g->get_seed());
 
     // Only call on_weather_changed if old_weather was a valid weather type (not initial state)
     if (weather_id != old_weather && old_weather != weather_type_id::NULL_ID()) {
@@ -1103,7 +1184,7 @@ void weather_manager::update_weather() {
             params["old_weather_id"] = old_weather.str();
             params["temperature"] = units::to_celsius(temperature);
             params["temperature_f"] = units::to_fahrenheit(temperature);
-            params["windspeed"] = windspeed;
+            params["windspeed"] = std::lround(units::to_kmh(windspeed));
             params["winddirection"] = winddirection; // 360 degrees
             params["humidity"] = w.humidity;
             params["pressure"] = w.pressure;
@@ -1117,7 +1198,7 @@ void weather_manager::update_weather() {
             params["weather_id"] = weather_id.str();
             params["temperature"] = units::to_celsius(temperature);
             params["temperature_f"] = units::to_fahrenheit(temperature);
-            params["windspeed"] = windspeed;
+            params["windspeed"] = std::lround(units::to_kmh(windspeed));
             params["winddirection"] = winddirection;
             params["humidity"] = w.humidity;
             params["pressure"] = w.pressure;
@@ -1195,7 +1276,7 @@ auto weather_manager::get_temperature(const tripoint_abs_ms& location) const -> 
     return units::from_celsius(std::round(units::fahrenheit_to_celsius(base_f + added_f)));
 }
 
-auto weather_manager::get_temperature(const tripoint_abs_omt& location) const
+auto weather_manager::get_temperature(const tripoint_abs_omt& location, const weather_generator* generator) const
     -> units::temperature {
     if (location.z() < 0 && !get_option<bool>("UNDERGROUND_TEMPERATURE_INFLUENCED_BY_SURFACE")) {
         // Default behavior: underground is always annual average
@@ -1203,7 +1284,8 @@ auto weather_manager::get_temperature(const tripoint_abs_omt& location) const
     }
 
     auto abs_ms = project_to<coords::ms>(location);
-    w_point w = get_cur_weather_gen().get_weather(abs_ms, calendar::turn, g->get_seed());
+    const auto& region_weather = generator ? *generator : get_cur_weather_gen();
+    w_point w = region_weather.get_weather(abs_ms, calendar::turn, g->get_seed());
 
     if (location.z() >= 0) {
         // Surface: full influence from current weather

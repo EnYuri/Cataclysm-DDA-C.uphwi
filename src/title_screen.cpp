@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "filesystem.h"
+#include "filesystem_path.h"
 #include "language.h"
 #include "mod_manager.h"
 #include "path_info.h"
@@ -38,12 +39,12 @@ struct title_candidate {
 
 auto normalize_path( const std::string &path ) -> std::string
 {
-    return std::filesystem::path( path ).lexically_normal().generic_string();
+    return generic_utf8_path( std::filesystem::u8path( path ).lexically_normal() );
 }
 
 auto parent_path( const std::string &path ) -> std::string
 {
-    return std::filesystem::path( path ).parent_path().lexically_normal().generic_string();
+    return generic_utf8_path( std::filesystem::u8path( path ).parent_path().lexically_normal() );
 }
 
 auto get_language_priority() -> std::vector<std::string>
@@ -93,8 +94,8 @@ auto directory_title_name( const std::string &directory, const std::string &root
 {
     const auto normalized_directory = normalize_path( directory );
     const auto normalized_root = normalize_path( root );
-    const auto directory_name = std::filesystem::path(
-                                    normalized_directory ).filename().generic_string();
+    const auto directory_name = generic_utf8_path( std::filesystem::u8path(
+                                    normalized_directory ).filename() );
     if( mod_name ) {
         if( normalized_directory == normalized_root || directory_name == "title" ) {
             return *mod_name;
@@ -160,7 +161,7 @@ auto add_title_file( std::map<std::string, title_candidate> &candidates,
 {
     const auto normalized_path = normalize_path( path );
     const auto directory = parent_path( normalized_path );
-    const auto stem = std::filesystem::path( normalized_path ).stem().generic_string();
+    const auto stem = generic_utf8_path( std::filesystem::u8path( normalized_path ).stem() );
     const auto normalized_root = normalize_path( opts.root );
 
     for( const auto &language : opts.languages ) {

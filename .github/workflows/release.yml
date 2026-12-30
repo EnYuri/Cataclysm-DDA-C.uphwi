@@ -16,7 +16,7 @@ jobs:
   package:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: compute tag
         shell: pwsh
@@ -33,11 +33,26 @@ jobs:
             throw 'Cataclysm-cuphwi.exe is not committed - build and git add it before pushing'
           }
 
+      - name: Compile Windows compute shaders
+        shell: pwsh
+        run: ./msvc-full-features/build-scripts/windows-shaders.ps1
+
       - name: stage package
         shell: pwsh
         run: |
           $dst = 'pkg/Cataclysm-cuphwi'
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          $exe = [IO.File]::ReadAllBytes((Resolve-Path 'Cataclysm-cuphwi.exe'))
+          $pe = [BitConverter]::ToInt32($exe, 0x3c)
+          $arch = switch ([BitConverter]::ToUInt16($exe, $pe + 4)) {
+            0x8664 { 'x64' }
+            0x014c { 'x86' }
+            default { throw 'Unsupported Windows release architecture' }
+          }
+          cmake "-DCATA_WINDOWS_LAVAPIPE_ARCH=$arch" -P msvc-full-features/build-scripts/WindowsLavapipe.cmake
+          if ($LASTEXITCODE) { throw 'Lavapipe staging failed' }
+          New-Item -ItemType Directory -Force "$dst/mesa" | Out-Null
+          Copy-Item "build-data/mesa/$arch" "$dst/mesa/" -Recurse
           $items = @(
             'Cataclysm-cuphwi.exe',
             'data',

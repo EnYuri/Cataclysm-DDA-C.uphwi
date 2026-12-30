@@ -6,6 +6,9 @@
 #include "json.h"
 #include "lru_cache.h"
 #include "map_memory.h"
+#include "world.h"
+#include "game.h"
+#include "cata_utility.h"
 #include "string_formatter.h"
 
 #include <cstdio>
@@ -67,7 +70,46 @@ TEST_CASE("map_memory_forgets", "[map_memory]") {
     memory.memorize_symbol(p3, 1);
 }
 
-// TODO: map memory save / load
+/// Checks that autodrive treats a tile as known after the player drives a vehicle off it.
+/// When the player drives off a tile, clear_memorized_overlay() erases its tile and symbol from
+/// map memory, and the terrain tile stays.
+/// Steps: memorize "t_pavement" at p2 as tile and terrain tile, clear the overlay, and expect
+/// has_memory_for_autodrive(p2) to be true. After clear_memorized_tile(), expect false.
+TEST_CASE("finds_autodrive_memory_after_vehicle_overlay_clear", "[map_memory][autodrive]") {
+    map_memory memory;
+    memory.prepare_region(p1, p2);
+    memory.memorize_tile(p2, "t_pavement", 0, 0);
+    memory.memorize_terrain_tile(p2, "t_pavement", 0, 0);
+    memory.clear_memorized_overlay(p2);
+    CHECK(memory.has_memory_for_autodrive(p2));
+    memory.clear_memorized_tile(p2);
+    CHECK(!memory.has_memory_for_autodrive(p2));
+}
+
+TEST_CASE("rolled back map memory is available to retry", "[map_memory][world][sqlite]") {
+    auto* const world = g->get_active_world();
+    REQUIRE(world != nullptr);
+    REQUIRE(world->info->world_save_format == save_format::V2_COMPRESSED_SQLITE3);
+    const auto rollback = on_out_of_scope([&]() { world->rollback_save_tx(); });
+    const auto distant_tile = tripoint_abs_ms(900000, 900000, -1);
+    map_memory memory;
+    memory.memorize_symbol(distant_tile, 73);
+    world->start_save_tx();
+    REQUIRE(memory.save());
+    world->rollback_save_tx();
+    const auto pos = project_remain<coords::mmr>(project_to<coords::sm>(distant_tile));
+    const auto read_region = [&](JsonIn& in) {
+        mm_region region;
+        region.deserialize(in);
+        CHECK(region.submaps[pos.remainder.x()][pos.remainder.y()]->symbol(
+                  project_remain<coords::sm>(distant_tile).remainder) == 73);
+    };
+    CHECK_FALSE(world->read_player_mm_omt(pos.quotient_tripoint, read_region));
+    REQUIRE(memory.get_symbol(distant_tile) == 73);
+    world->start_save_tx();
+    REQUIRE(memory.save());
+    CHECK(world->read_player_mm_omt(pos.quotient_tripoint, read_region));
+}
 
 #include <chrono>
 

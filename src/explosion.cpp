@@ -1700,7 +1700,7 @@ void explosion_funcs::regular( const queued_explosion &qe )
                                             _( "the shrapnel" );
             std::string damage_description = ( pr.second > 0 ) ?
                                              string_format( _( "taking %d damage" ), pr.second ) :
-                                             _( "but takes no damage" );
+                                             critter->is_player() ? _( "but take no damage" ) : _( "but takes no damage" );
             if( critter->is_player() ) {
                 add_msg( _( "You are hit by %s, %s." ),
                          cause_description, damage_description );
@@ -2079,8 +2079,7 @@ void explosion_funcs::resonance_cascade( const queued_explosion &qe )
                 case 13:
                 case 14:
                 case 15: {
-                    MonsterGroupResult spawn_details = MonsterGroupManager::GetResultFromGroup( GROUP_NETHER );
-                    g->place_critter_at( spawn_details.name, dest );
+                    g->place_monster_group_at( GROUP_NETHER, dest );
                     break;
                 }
                 case 16:

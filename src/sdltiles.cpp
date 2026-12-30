@@ -25,22 +25,23 @@
 #    include "map/mapbuffer.h"
 #    include "mission.h"
 #    include "mongroup.h"
-#    include "note_label_utils.h"
 #    include "npc.h"
 #    include "options.h"
 #    include "output.h"
-#    include "overmap_label.h"
-#    include "overmap_label_note.h"
-#    include "overmap_location.h"
-#    include "overmap_special.h"
-#    include "overmap_ui.h"
-#    include "overmapbuffer.h"
+#    include "overmap/note_label_utils.h"
+#    include "overmap/overmap_label.h"
+#    include "overmap/overmap_label_note.h"
+#    include "overmap/overmap_location.h"
+#    include "overmap/overmap_special.h"
+#    include "overmap/overmap_ui.h"
+#    include "overmap/overmapbuffer.h"
 #    include "path_info.h"
 #    include "point.h"
 #    include "profile.h"
 #    include "regional_settings.h"
 #    include "rng.h"
 #    include "runtime_handlers.h"
+#    include "sdl/window_texture_cache.h"
 #    include "sdl_font.h"
 #    include "sdl_geometry.h"
 #    include "sdl_utils.h"
@@ -108,7 +109,6 @@ std::shared_ptr<cata_tiles> overmap_tilecontext;
 static Uint64 lastupdate = 0;
 static uint32_t interval = 25;
 static bool needupdate = false;
-static bool need_invalidate_framebuffers = false;
 static bool clear_display_buffer_before_redraw = false;
 static const std::string empty_string;
 
@@ -157,6 +157,12 @@ static std::vector<curseline> oversized_framebuffer;
 static std::vector<curseline> terminal_framebuffer;
 static std::weak_ptr<void> winBuffer; //tracking last drawn window to fix the framebuffer
 static int fontScaleBuffer; //tracking zoom levels to fix framebuffer w/tiles
+
+namespace
+{
+// pixels of windows marked by cache_window_pixels()
+window_texture_cache window_pixels;
+} // namespace
 
 //***********************************
 //Non-curses, Window functions      *
@@ -281,15 +287,7 @@ static void WinCreate()
     }
 #endif
     // Initialize framebuffer caches
-    terminal_framebuffer.resize( TERMINAL_HEIGHT );
-    for( int i = 0; i < TERMINAL_HEIGHT; i++ ) {
-        terminal_framebuffer[i].chars.assign( TERMINAL_WIDTH, cursecell( "" ) );
-    }
-
-    oversized_framebuffer.resize( TERMINAL_HEIGHT );
-    for( int i = 0; i < TERMINAL_HEIGHT; i++ ) {
-        oversized_framebuffer[i].chars.assign( TERMINAL_WIDTH, cursecell( "" ) );
-    }
+    reinitialize_framebuffer();
 
     format = SDL_GetWindowPixelFormat( ::window.get() );
     throwErrorIf( format == SDL_PIXELFORMAT_UNKNOWN, "SDL_GetWindowPixelFormat failed" );
@@ -418,6 +416,7 @@ static void WinDestroy()
     }
     geometry.reset();
     format = SDL_PIXELFORMAT_UNKNOWN;
+    window_pixels.clear();
     display_buffer.reset();
     renderer.reset();
     ::window.reset();
@@ -568,8 +567,8 @@ void reinitialize_framebuffer( const bool force_invalidate )
     static int prev_height = -1;
     static int prev_width = -1;
     //Re-initialize the framebuffer with new values.
-    const int new_height = std::max( { TERMY, OVERMAP_WINDOW_HEIGHT, TERRAIN_WINDOW_HEIGHT } );
-    const int new_width = std::max( { TERMX, OVERMAP_WINDOW_WIDTH, TERRAIN_WINDOW_WIDTH } );
+    const auto new_height = std::max( { TERMINAL_HEIGHT, OVERMAP_WINDOW_HEIGHT, TERRAIN_WINDOW_HEIGHT } );
+    const auto new_width = std::max( { TERMINAL_WIDTH, OVERMAP_WINDOW_WIDTH, TERRAIN_WINDOW_WIDTH } );
     if( new_height != prev_height || new_width != prev_width ) {
         prev_height = new_height;
         prev_width = new_width;
@@ -581,10 +580,12 @@ void reinitialize_framebuffer( const bool force_invalidate )
         for( int i = 0; i < new_height; i++ ) {
             terminal_framebuffer[i].chars.assign( new_width, cursecell( "" ) );
         }
-    } else if( force_invalidate || need_invalidate_framebuffers ) {
-        need_invalidate_framebuffers = false;
+    } else if( force_invalidate ) {
         invalidate_framebuffer( oversized_framebuffer );
         invalidate_framebuffer( terminal_framebuffer );
+    }
+    if( force_invalidate ) {
+        window_pixels.clear();
     }
 }
 
@@ -1009,26 +1010,13 @@ void cata_tiles::draw_om( point dest, const tripoint_abs_omt &center_abs_omt, bo
                         return "mon_zombie";
                     }
 
-                    const mongroup *mgp = *horde_it;
-                    const MonsterGroup &group = mgp->type.obj();
-                    const auto default_id = group.defaultMonster.is_valid()
-                    ? group.defaultMonster.str()
-                    : std::string( "mon_zombie" );
-                    if( group.monsters.empty() )
-                    {
-                        return default_id;
+                    const auto &representative = MonsterGroupManager::select_monster( ( *horde_it )->type,
+                                                 monster_group_selection::most_frequent );
+                    if( !representative.is_null() && representative.is_valid() ) {
+                        return representative.str();
                     }
-
-                    const auto best_entry = std::ranges::max_element( group.monsters, []( const auto & lhs,
-                            const auto & rhs )
-                    {
-                        return lhs.frequency < rhs.frequency;
-                    } );
-                    if( best_entry == group.monsters.end() )
-                    {
-                        return default_id;
-                    }
-                    return best_entry->name.is_valid() ? best_entry->name.str() : default_id;
+                    const auto &fallback = ( *horde_it )->type->defaultMonster;
+                    return !fallback.is_null() && fallback.is_valid() ? fallback.str() : "mon_zombie";
                 };
 
                 const int horde_size = ACTIVE_OVERMAP_BUFFER.get_horde_size( omp );
@@ -1466,9 +1454,10 @@ static bool draw_window( Font_Ptr &font, const catacurses::window &w, point offs
         }
     }
 
-    // TODO: Get this from UTF system to make sure it is exactly the kind of space we need
-    static const std::string space_string = " ";
-
+    const auto paint = curses_paint{
+        .renderer = renderer, .geometry = geometry, .font = *font,
+        .ascii_lines = get_option<bool>( "USE_DRAW_ASCII_LINES_ROUTINE" ),
+    };
     bool update = false;
     for( int j = 0; j < win->height; j++ ) {
         if( !win->line[j].touched ) {
@@ -1508,86 +1497,7 @@ static bool draw_window( Font_Ptr &font, const catacurses::window &w, point offs
             }
             oldcell = cell;
 
-            if( cell.ch.empty() ) {
-                continue; // second cell of a multi-cell character
-            }
-
-            // Spaces are used a lot, so this does help noticeably
-            if( cell.ch == space_string ) {
-                geometry->rect( renderer, point( drawx, drawy ), font->width, font->height,
-                                color_as_sdl( cell.BG ) );
-                continue;
-            }
-            const int codepoint = UTF8_getch( cell.ch );
-            const catacurses::base_color FG = cell.FG;
-            const catacurses::base_color BG = cell.BG;
-            int cw = ( codepoint == UNKNOWN_UNICODE ) ? 1 : utf8_width( cell.ch );
-            if( cw < 1 ) {
-                // utf8_width() may return a negative width
-                continue;
-            }
-            bool use_draw_ascii_lines_routine = get_option<bool>( "USE_DRAW_ASCII_LINES_ROUTINE" );
-            unsigned char uc = static_cast<unsigned char>( cell.ch[0] );
-            switch( codepoint ) {
-                case LINE_XOXO_UNICODE:
-                    uc = LINE_XOXO_C;
-                    break;
-                case LINE_OXOX_UNICODE:
-                    uc = LINE_OXOX_C;
-                    break;
-                case LINE_XXOO_UNICODE:
-                    uc = LINE_XXOO_C;
-                    break;
-                case LINE_OXXO_UNICODE:
-                    uc = LINE_OXXO_C;
-                    break;
-                case LINE_OOXX_UNICODE:
-                    uc = LINE_OOXX_C;
-                    break;
-                case LINE_XOOX_UNICODE:
-                    uc = LINE_XOOX_C;
-                    break;
-                case LINE_XXXO_UNICODE:
-                    uc = LINE_XXXO_C;
-                    break;
-                case LINE_XXOX_UNICODE:
-                    uc = LINE_XXOX_C;
-                    break;
-                case LINE_XOXX_UNICODE:
-                    uc = LINE_XOXX_C;
-                    break;
-                case LINE_OXXX_UNICODE:
-                    uc = LINE_OXXX_C;
-                    break;
-                case LINE_XXXX_UNICODE:
-                    uc = LINE_XXXX_C;
-                    break;
-                case LINE_XDXO_UNICODE:
-                    uc = LINE_XDXO_C;
-                    break;
-                case LINE_DXOX_UNICODE:
-                    uc = LINE_DXOX_C;
-                    break;
-                case LINE_XOXD_UNICODE:
-                    uc = LINE_XOXD_C;
-                    break;
-                case LINE_OXDX_UNICODE:
-                    uc = LINE_OXDX_C;
-                    break;
-                case UNKNOWN_UNICODE:
-                    use_draw_ascii_lines_routine = true;
-                    break;
-                default:
-                    use_draw_ascii_lines_routine = false;
-                    break;
-            }
-            geometry->rect( renderer, point( drawx, drawy ), font->width * cw, font->height,
-                            color_as_sdl( BG ) );
-            if( use_draw_ascii_lines_routine ) {
-                font->draw_ascii_lines( renderer, geometry, uc, point( drawx, drawy ), FG );
-            } else {
-                font->OutputChar( renderer, geometry, cell.ch, point( drawx, drawy ), FG );
-            }
+            draw_curses_cell( paint, cell, point( drawx, drawy ) );
         }
     }
     win->draw = false; //We drew the window, mark it as so
@@ -1771,6 +1681,26 @@ void cata_cursesport::curses_drawwindow( const catacurses::window &w )
             win->width * font->width, win->height * font->height );
         update = true;
 
+    } else if( win->cache_pixels ) {
+        // present only when a line was touched, as draw_window() does
+        update = std::ranges::any_of( win->line, &curseline::touched );
+        invalidate_framebuffer_proportion( win );
+        window_pixels.draw( {
+            .renderer = renderer, .geometry = geometry, .font = *font,
+            .ascii_lines = get_option<bool>( "USE_DRAW_ASCII_LINES_ROUTINE" ),
+        }, *win, point( win->pos.x * fontwidth, win->pos.y * fontheight ) );
+        // other windows skip cells that the framebuffer says are already on screen
+        for( int j = 0; j < win->height && win->pos.y + j < static_cast<int>( terminal_framebuffer.size() );
+             j++ ) {
+            win->line[j].touched = false;
+            auto &row = terminal_framebuffer[win->pos.y + j].chars;
+            for( int i = 0; i < win->width && win->pos.x + i < static_cast<int>( row.size() ); i++ ) {
+                row[win->pos.x + i] = win->line[j].chars[i];
+            }
+        }
+        win->draw = false;
+        // record the last drawn window, as draw_window() does
+        ::winBuffer = w.weak_ptr();
     } else {
         // Either not using tiles (tilecontext) or not the w_terrain window.
         update = draw_window( font, w );
@@ -1778,6 +1708,11 @@ void cata_cursesport::curses_drawwindow( const catacurses::window &w )
     if( update ) {
         needupdate = true;
     }
+}
+
+auto cache_window_pixels( const catacurses::window &w ) -> void
+{
+    w.get<cata_cursesport::WINDOW>()->cache_pixels = true;
 }
 
 static int alt_buffer = 0;
@@ -2114,7 +2049,7 @@ bool handle_resize( int w, int h )
         WindowHeight = h;
         TERMINAL_WIDTH = WindowWidth / fontwidth / scaling_factor;
         TERMINAL_HEIGHT = WindowHeight / fontheight / scaling_factor;
-        need_invalidate_framebuffers = true;
+        reinitialize_framebuffer( true );
         catacurses::stdscr = catacurses::newwin( TERMINAL_HEIGHT, TERMINAL_WIDTH, point_zero );
         throwErrorIf( !SetupRenderTarget(), "SetupRenderTarget failed" );
         game_ui::init_ui();
@@ -3642,6 +3577,7 @@ int projected_window_height()
     return get_option<int>( "TERMINAL_Y" ) * fontheight;
 }
 
+#if !defined(__ANDROID__)
 // Measures scaling factor for high-dpi displays
 static std::pair<float, float> get_display_scale( int display_index )
 {
@@ -3663,6 +3599,7 @@ static std::pair<float, float> get_display_scale( int display_index )
     float scale_h = lh ? static_cast<float>( ph ) / static_cast<float>( lh ) : 1.0f;
     return std::make_pair( scale_w, scale_h );
 }
+#endif
 
 static void init_term_size_and_scaling_factor()
 {
@@ -4159,7 +4096,10 @@ std::optional<tripoint_bub_ms> input_context::get_coordinates( const catacurses:
 
     const point screen_pos = coordinate - win_min;
     point_bub_ms p;
-    if( tile_iso && use_tiles ) {
+    const auto iso = capture_win == g->w_overmap
+                     ? use_tiles_overmap && overmap_tilecontext && overmap_tilecontext->tile_iso
+                     : tile_iso;
+    if( iso && use_tiles ) {
         const float win_mid_x = win_min.x + win_size.x / 2.0f;
         const float win_mid_y = -win_min.y + win_size.y / 2.0f;
         const int screen_col = std::round( ( screen_pos.x - win_mid_x ) / ( fw / 2.0 ) );

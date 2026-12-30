@@ -1,0 +1,5 @@
+Ultica_iso by the CDDA-Tilesets contributors
+Source archive: https://github.com/I-am-Erk/CDDA-Tilesets/releases/download/2026-03-29/Ultica_iso.zip
+Sprite credits: https://github.com/I-am-Erk/CDDA-Tilesets
+Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/

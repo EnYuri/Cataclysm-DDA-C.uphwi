@@ -6,10 +6,10 @@
 import time
 import json
 import os
+import re
 import itertools
 import subprocess
 from optparse import OptionParser
-from sys import platform
 from copy import deepcopy
 
 try:
@@ -53,6 +53,7 @@ class ExtractorState:
     current_source_file = '' # Source file being processed
     po_entries = []          # Collected entries
     project_name = ''        # Project name for POT
+    jsonc_comments = {}      # `//~` comments in the current JSON file, by JsoncString.pos
 
 
 # Exceptions
@@ -64,22 +65,20 @@ class WrongJSONItem(Exception):
     def __str__(self):
         return (f"---\nJSON error\n{self.msg}\n--- JSON Item:\n{self.item}\n---")
 
-git_files_list = {os.path.normpath(i) for i in {
-    ".",
-}}
+git_files_list = set()
 
-# no warning will be given if an untranslatable object is found in those files
-warning_suppressed_list = {os.path.normpath(i) for i in options.suppress_warning_for_files }
+def path_key(path):
+    return os.path.normcase(os.path.abspath(path))
 
-def warning_supressed(filename):
-    for i in warning_suppressed_list:
-        if filename.startswith(i):
-            return True
-    return False
+warning_suppressed_list = {path_key(i) for i in options.suppress_warning_for_files}
 
-# these files will not be parsed. Full related path.
-ignore_files = {os.path.normpath(i) for i in options.excluded_files }
-ignore_dirs = {os.path.normpath(i) for i in options.excluded_dirs }
+def warning_suppressed(filename):
+    key = path_key(filename)
+    return any(key == path or key.startswith(os.path.join(path, ""))
+               for path in warning_suppressed_list)
+
+ignore_files = {path_key(i) for i in options.excluded_files}
+ignore_dirs = {path_key(i) for i in options.excluded_dirs}
 
 # these objects have no translatable strings
 ignorable = {
@@ -94,7 +93,6 @@ ignorable = {
     "emit",
     "enchantment",
     "event_transformation",
-    "event_statistic",
     "EXTERNAL_OPTION",
     "hit_range",
     "ITEM_BLACKLIST",
@@ -129,6 +127,11 @@ ignorable = {
     "vehicle_placement",
     "WORLD_OPTION",
     "sound_effect",
+    "OPTION_SPACE",
+    "base_weather",
+    "weather_pattern",
+    "vehicle_color_palette",
+    "mapgen_color_palette",
 }
 
 # these objects can have their strings automatically extracted.
@@ -156,7 +159,6 @@ automatically_convertible = {
     "CONTAINER",
     "dream",
     "ENGINE",
-    "event_statistic",
     "faction",
     "furniture",
     "GENERIC",
@@ -192,7 +194,10 @@ automatically_convertible = {
     "WHEEL",
     "help",
     "weather_type",
-    "world_type"
+    "world_type",
+    "enchantment_flag",
+    "named_color",
+    "nested_category",
 }
 
 # for these objects a plural form is needed
@@ -293,11 +298,13 @@ def extract_martial_art(state, item):
     if "initiate" in item:
         writestr(state, item["initiate"], format_strings=True,
                  comment=f"Initiate message for martial art '{name}'")
-    onhit_buffs = item.get("onhit_buffs", list())
-    static_buffs = item.get("static_buffs", list())
-    onmove_buffs = item.get("onmove_buffs", list())
-    ondodge_buffs = item.get("ondodge_buffs", list())
-    buffs = onhit_buffs + static_buffs + onmove_buffs + ondodge_buffs
+    # Keep in sync with the buff event arrays in martialart::load.
+    buff_fields = (
+        "static_buffs", "onmove_buffs", "onpause_buffs", "onhit_buffs",
+        "onattack_buffs", "ondodge_buffs", "onblock_buffs", "ongethit_buffs",
+        "onmiss_buffs", "oncrit_buffs", "onkill_buffs",
+    )
+    buffs = [buff for field in buff_fields for buff in item.get(field, [])]
     for buff in buffs:
         writestr(state, buff["name"])
         if buff["name"] == item["name"]:
@@ -390,6 +397,8 @@ def extract_effect_type(state, item):
 
 
 def extract_gun(state, item):
+    if "use_action" in item:
+        extract_use_action_msgs(state, item["use_action"], item.get("name"))
     if "name" in item:
         item_name = item.get("name")
         if item["type"] in needs_plural:
@@ -416,6 +425,8 @@ def extract_gun(state, item):
 
 
 def extract_gunmod(state, item):
+    if "use_action" in item:
+        extract_use_action_msgs(state, item["use_action"], item.get("name"))
     if "name" in item:
         item_name = item.get("name")
         if item["type"] in needs_plural:
@@ -524,16 +535,18 @@ def extract_mapgen(state, item):
                     writestr(state, v.get("access_denied"),
                              comment="Computer access denied warning")
 
+def extract_map_feature_description(state, item):
+    for feature in item.get("features", []):
+        if "text" in feature:
+            writestr(state, feature["text"],
+                     comment="Map feature description shown in tile info")
+
 
 def extract_monster_attack(state, item):
-    if "hit_dmg_u" in item:
-        writestr(state, item.get("hit_dmg_u"))
-    if "hit_dmg_npc" in item:
-        writestr(state, item.get("hit_dmg_npc"))
-    if "no_dmg_msg_u" in item:
-        writestr(state, item.get("no_dmg_msg_u"))
-    if "no_dmg_msg_npc" in item:
-        writestr(state, item.get("no_dmg_msg_npc"))
+    for field in ("hit_dmg_u", "hit_dmg_npc", "no_dmg_msg_u", "no_dmg_msg_npc",
+                  "miss_msg_u", "miss_msg_npc", "bounce_msg_u", "bounce_msg_npc"):
+        if field in item:
+            writestr(state, item[field])
 
 
 def extract_recipe(state, item):
@@ -593,7 +606,7 @@ def extract_dynamic_line(state, line):
         extract_gendered_dynamic_line_optional(state, line)
         for key in dynamic_line_string_keys:
             extract_dynamic_line_optional(state, line, key)
-    elif type(line) == str:
+    elif isinstance(line, str):
         writestr(state, line)
 
 
@@ -705,6 +718,10 @@ def extract_mutation(state, item):
         if found is not None:
             writestr(state, found, comment=f"Description for {item_name_or_id}")
 
+    found = item.get("apperance_description")
+    if found is not None:
+        writestr(state, found,
+                 comment=f"Appearance description for {item_name_or_id}")
     if "attacks" in item:
         attacks = item.get("attacks")
         if type(attacks) is list:
@@ -826,14 +843,16 @@ def extract_json_flag(state, item):
 
 
 def extract_snippet(state, item):
-    text = item["text"];
+    text = item["text"]
     if type(text) is not list:
-        text = [text];
+        text = [text]
     for snip in text:
-        if type(snip) is str:
+        if isinstance(snip, str):
             writestr(state, snip)
-        else:
+        elif "text" in snip:
             writestr(state, snip["text"])
+        else:
+            writestr(state, snip)
 
 
 def extract_weapon_category(state, item):
@@ -841,6 +860,60 @@ def extract_weapon_category(state, item):
     comment = "weapon category name"
     writestr(state, name, comment=comment)
 
+def extract_perk(state, item):
+    for field in ("name", "description", "category"):
+        writestr(state, item.get(field), comment=f"{field.capitalize()} of perk '{item.get('id')}'")
+
+def extract_enchantment_condition(state, item):
+    writestr(state, item.get("condition_info"),
+             comment=f"Description of enchantment condition '{item.get('id')}'")
+
+def extract_enchantment_value(state, item):
+    writestr(state, item.get("desc"),
+             comment=f"Description of enchantment value '{item.get('id')}'")
+
+def extract_enchantment_vision(state, item):
+    vision_id = item.get("id")
+    writestr(state, item.get("desc"),
+             comment=f"Description of enchantment vision '{vision_id}'")
+    vision_desc = item.get("vision_desc")
+    if isinstance(vision_desc, dict):
+        writestr(state, vision_desc.get("description"),
+                 comment=f"Message shown when sensing creatures with enchantment vision '{vision_id}'")
+
+def extract_option(state, item):
+    name = item.get("name")
+    writestr(state, item.get("menu_text"),
+             comment=f"Menu text of option '{name}'")
+    writestr(state, item.get("tooltip"),
+             comment=f"Tooltip of option '{name}'")
+    for entry in item.get("items", []):
+        if type(entry) is dict and "label" in entry:
+            writestr(state, entry["label"],
+                     comment=f"Value label of option '{name}'")
+
+def extract_option_group(state, item):
+    group_id = item.get("id")
+    writestr(state, item.get("title"),
+             comment=f"Title of option group '{group_id}'")
+    writestr(state, item.get("desc"),
+             comment=f"Description of option group '{group_id}'")
+
+def extract_nested_category(state, item):
+    nested_name = item.get("nested_name")
+    writestr(state, nested_name, comment="Nested crafting category name")
+    if "description" in item:
+        writestr(state, item["description"],
+                 comment=f"Name for nested category '{nested_name}'")
+
+def extract_event_statistic(state, item):
+    stat_id = item.get("id")
+    writestr(state, item.get("name"),
+             comment=f"Name of event statistic '{stat_id}'")
+    desc = item.get("description")
+    has_plural = isinstance(desc, dict) and ("str_pl" in desc or "str_sp" in desc)
+    writestr(state, desc, pl_fmt=has_plural,
+             comment=f"Description of character stats near achievments for '{stat_id}'")
 
 # these objects need to have their strings specially extracted
 extract_specials = {
@@ -875,6 +948,15 @@ extract_specials = {
     "trap": extract_trap,
     "vehicle_spawn": extract_vehspawn,
     "weapon_category": extract_weapon_category,
+    "perk": extract_perk,
+    "OPTION": extract_option,
+    "OPTION_GROUP": extract_option_group,
+    "map_feature_description": extract_map_feature_description,
+    "enchantment_condition": extract_enchantment_condition,
+    "enchantment_value": extract_enchantment_value,
+    "enchantment_vision": extract_enchantment_vision,
+    "nested_category": extract_nested_category,
+    "event_statistic": extract_event_statistic,
 }
 
 
@@ -902,6 +984,10 @@ def writestr_basic(state, msgid, msgid_plural, msgctxt, comment, check_c_format)
 
     # Using None here because we neither know nor care about exact line numbers
     occurrences = [(state.current_source_file, None)]
+
+    jsonc_comment = state.jsonc_comments.pop(getattr(msgid, "pos", None), None)
+    if jsonc_comment:
+        comment = f"{comment}\n{jsonc_comment}" if comment else jsonc_comment
 
     if comment:
         # Append `~ ` to help translators distinguish between comments
@@ -948,7 +1034,7 @@ def writestr(state, string, context=None, format_strings=False, comment=None, pl
             str_singular = string["str_sp"]
         else:
             raise WrongJSONItem("ERROR: 'str' or 'str_sp' not found", string)
-    elif type(string) is str:
+    elif isinstance(string, str):
         if len(string) == 0:
             # empty string has special meaning for gettext, skip it
             return
@@ -986,6 +1072,8 @@ use_action_msgs = {
     "lacks_fuel_message",
     "failure_message",
     "descriptions",
+    "player_descriptions",
+    "npc_descriptions",
     "use_message",
     "noise_message",
     "bury_question",
@@ -998,7 +1086,16 @@ use_action_msgs = {
     "holster_msg",
     "holster_prompt",
     "verb",
-    "gerund"
+    "gerund",
+    "training_msg",
+    "no_charges_message",
+    "set_charges_msg",
+    "start_message",
+    "already_charged_message",
+    "need_battery_message",
+    "underwater_message",
+    "exhausted_message",
+    "fully_charged_message"
 }
 
 
@@ -1006,9 +1103,8 @@ def extract_use_action_msgs(state, use_action, it_name):
     """Extract messages for iuse_actor objects. """
     for f in sorted(use_action_msgs):
         if type(use_action) is dict and f in use_action:
-            if it_name:
-                writestr(state, use_action[f],
-                  comment=f"Use action {f} for {it_name}.")
+            comment = f"Use action {f} for {it_name}." if it_name else f"Use action {f}."
+            writestr(state, use_action[f], comment=comment)
     # Recursively check sub objects as they may contain more messages.
     if type(use_action) is list:
         for i in use_action:
@@ -1069,6 +1165,18 @@ def extract_json(state, item):
     if "use_action" in item:
         extract_use_action_msgs(state, item["use_action"], item.get("name"))
         wrote = True
+    if object_type in ("TOOL", "TOOL_ARMOR") and "revert_msg" in item:
+        writestr(state, item["revert_msg"], format_strings=True,
+                 comment=f"Reversion message for {name}.")
+        wrote = True
+    if object_type == "furniture" and len(item.get("active", [])) == 2:
+        active_type, active_data = item["active"]
+        if active_type in ("charge_watcher", "steady_consumer", "countdown"):
+            transform = active_data.get("transform", {})
+            if "msg" in transform:
+                writestr(state, transform["msg"],
+                         comment=f"Transformation message for {name}.")
+                wrote = True
     if "conditional_names" in item:
         for cname in item["conditional_names"]:
             c = f"Conditional name for {name} when {cname['type']} matches {cname['condition']}"
@@ -1197,9 +1305,14 @@ def extract_json(state, item):
     if "verb" in item:
        writestr(state, item["verb"])
        wrote = True
-    if "special_attacks" in item:
-        special_attacks = item["special_attacks"]
+    for special_attacks in (item.get("special_attacks", []),
+                            item.get("extend", {}).get("special_attacks", [])):
         for special_attack in special_attacks:
+            if not isinstance(special_attack, dict):
+                continue
+            attack_type = special_attack.get("attack_type", special_attack.get("type", "monster_attack"))
+            if attack_type in ("monster_attack", "melee", "bite"):
+                extract_monster_attack(state, special_attack)
             if "description" in special_attack:
                 writestr(state, special_attack["description"])
                 wrote = True
@@ -1212,7 +1325,7 @@ def extract_json(state, item):
        writestr(state, item["footsteps"])
        wrote = True
     if not wrote and not "copy-from" in item:
-        if not warning_supressed(state.current_source_file):
+        if not warning_suppressed(state.current_source_file):
             print(f"WARNING: {state.current_source_file}: nothing translatable found in item: {item}")
 
 
@@ -1319,7 +1432,7 @@ class LuaCallVisitor(ast.ASTVisitor):
             elif isinstance(node.func, astnodes.Index):
                 if isinstance(node.func.idx, astnodes.Name):
                     func_id = node.func.idx.id
-                    first_token = node.func.idx.first_token
+                    first_token = node.func.idx.first_token or node.func.first_token
                     func_line = first_token.line if first_token else None
                     func_args = node.args
                     found = True
@@ -1425,23 +1538,24 @@ def extract_all_from_dir(state, dir):
     dirs = []
     skiplist = [ os.path.normpath(".gitkeep") ]
     for f in allfiles:
-        full_name = os.path.join(dir, f)
+        full_name = os.path.normpath(os.path.join(dir, f))
+        key = path_key(full_name)
         if os.path.isdir(full_name):
-            if os.path.normpath(full_name) in ignore_dirs:
+            if key in ignore_dirs:
                 log_verbose(f"Skipping dir (ignored): {f}")
             else:
                 dirs.append(f)
         elif f in skiplist:
             log_verbose(f"Skipping file (skiplist): '{f}'")
-        elif full_name in ignore_files:
+        elif key in ignore_files:
             log_verbose(f"Skipping file (ignored): '{f}'")
-        elif f.endswith(".json"):
-            if not options.tracked_only or full_name in git_files_list:
+        elif f.endswith((".json", ".jsonc")):
+            if not options.tracked_only or key in git_files_list:
                 extract_all_from_json_file(state, full_name)
             else:
                 log_verbose(f"Skipping file (untracked): '{full_name}'")
         elif f.endswith(".lua"):
-            if not options.tracked_only or full_name in git_files_list:
+            if not options.tracked_only or key in git_files_list:
                 extract_all_from_lua_file(state, full_name)
             else:
                 log_verbose(f"Skipping file (untracked): '{full_name}'")
@@ -1451,13 +1565,67 @@ def extract_all_from_dir(state, dir):
         extract_all_from_dir(state, os.path.join(dir, d))
 
 
+class JsoncString(str):
+    "A string value after a `//~` comment. `pos` is the offset of its opening quote."
+
+
+def strip_jsonc(text):
+    """Blank out comments and trailing commas outside strings, so that all offsets stay the same.
+    Also return each run of `//~` comments, keyed by the offset of the next string value that is not a "ctxt" value."""
+    comments = {}
+    pending = []
+    key = None
+
+    def strip(m):
+        nonlocal key
+        literal, colon, comment = m.groups()
+        if comment:
+            if comment.startswith("//~"):
+                pending.append(comment[3:].strip())
+            return re.sub(r"[^\n]", " ", comment)
+        if colon:
+            key = json.loads(literal)
+            return m.group(0)
+        if pending and key != "ctxt":
+            comments[m.start()] = "\n".join(pending)
+            pending.clear()
+        key = None
+        return literal
+
+    text = re.sub(r'("(?:\\.|[^"\\])*")(\s*:)?|(//[^\n]*|/\*.*?\*/)', strip, text, flags=re.S)
+    if pending:
+        comments[len(text)] = "\n".join(pending)
+    return re.sub(r'("(?:\\.|[^"\\])*")|,(?=\s*[]}])',
+                  lambda m: m.group(1) or " ", text), comments
+
+
+def load_jsonc(text):
+    "Parse JSONC text. Return the data, with each string after `//~` comments as a JsoncString, and the comments."
+    text, comments = strip_jsonc(text)
+    if not comments:
+        return json.loads(text), comments
+    decoder = json.JSONDecoder()
+
+    def parse_string(s, end, strict):
+        value, after = json.decoder.scanstring(s, end, strict)
+        if end - 1 in comments:
+            value = JsoncString(value)
+            value.pos = end - 1
+        return value, after
+
+    decoder.parse_string = parse_string
+    decoder.scan_once = json.scanner.py_make_scanner(decoder)
+    return decoder.decode(text), comments
+
+
 def extract_all_from_json_file(state, json_file):
     "Extract translatable strings from every object in the specified JSON file."
     state.current_source_file = json_file
     log_verbose(f"Loading {json_file}")
 
     with open(json_file, encoding="utf-8") as fp:
-        jsondata = json.load(fp)
+        text = fp.read()
+    jsondata, state.jsonc_comments = load_jsonc(text)
     # it's either an array of objects, or a single object
     try:
         if hasattr(jsondata, "keys"):
@@ -1469,6 +1637,10 @@ def extract_all_from_json_file(state, json_file):
         print(f"---\nFile: '{json_file}'")
         print(E)
         exit(1)
+    for pos, comment in state.jsonc_comments.items():
+        line = text.count("\n", 0, pos) + 1
+        print(f"WARNING: unused translator comment before {json_file}:{line}: {comment}")
+    state.jsonc_comments = {}
 
 
 def extract_all_from_lua_file(state, lua_file):
@@ -1482,20 +1654,14 @@ def extract_all_from_lua_file(state, lua_file):
     extract_lua(state, luadata_raw)
 
 def prepare_git_file_list():
-    command_str = "git ls-files"
-    res = None;
-    if platform == "win32":
-        res = subprocess.Popen(command_str, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    else:
-        res = subprocess.Popen(command_str, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=True)
-    output = res.stdout.readlines()
-    res.communicate()
-    if res.returncode != 0:
-        print(f"'git ls-files' command exited with non-zero exit code: {res.returncode}")
-        exit(1)
-    for f in output:
-        if len(f) > 0:
-            git_files_list.add(os.path.normpath(f[:-1].decode('utf8')))
+    root = os.fsdecode(subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"]
+    ).rstrip(b"\r\n"))
+    paths = subprocess.check_output(["git", "-C", root, "ls-files", "-z"])
+    git_files_list.update(
+        path_key(os.path.join(root, os.fsdecode(path)))
+        for path in paths.split(b"\0") if path
+    )
 
 
 def write_pot(entries, output_path, project_name):

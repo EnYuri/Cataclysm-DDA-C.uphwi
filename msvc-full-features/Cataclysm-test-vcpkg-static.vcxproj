@@ -29,14 +29,15 @@
     </PropertyGroup>
     <PropertyGroup Label="Vcpkg">
         <VcpkgEnabled>true</VcpkgEnabled>
-        <VcpkgEnableManifest>false</VcpkgEnableManifest>
-        <VcpkgManifestInstall>false</VcpkgManifestInstall>
+        <VcpkgEnableManifest>true</VcpkgEnableManifest>
+        <VcpkgInstalledDir Condition="'$(VcpkgEnableManifest)'=='true' and '$(VcpkgInstalledDir)'==''">$(MSBuildThisFileDirectory)vcpkg_installed\</VcpkgInstalledDir>
+        <VcpkgManifestInstall>true</VcpkgManifestInstall>
         <VcpkgUseStatic>true</VcpkgUseStatic>
-        <VcpkgAutoLink>false</VcpkgAutoLink>
+        <VcpkgAutoLink>true</VcpkgAutoLink>
         <VcpkgUserTriplet Condition="'$(Platform)'=='Win32'">x86-windows-static</VcpkgUserTriplet>
         <VcpkgUserTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgUserTriplet>
         <VcpkgConfiguration>$(Configuration)</VcpkgConfiguration>
-        <VcpkgAdditionalInstallOptions>--clean-after-build</VcpkgAdditionalInstallOptions>
+        <VcpkgAdditionalInstallOptions>--x-no-default-features</VcpkgAdditionalInstallOptions>
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
     <PropertyGroup Label="Configuration">
@@ -85,7 +86,7 @@
             <DisableSpecificWarnings>4819;4146;26495;26444;26451;4068</DisableSpecificWarnings>
             <ForcedIncludeFiles>stdafx.h</ForcedIncludeFiles>
             <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
-            <PreprocessorDefinitions>_SCL_SECURE_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;_CONSOLE;SDL_SOUND;TILES;DYNAMIC_ATLAS;LUA;SDL_MAIN_HANDLED;USE_VCPKG;CATCH_CONFIG_ENABLE_BENCHMARKING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions>_SCL_SECURE_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;_CONSOLE;SDL_SOUND;TILES;CATA_SDL;DYNAMIC_ATLAS;LUA;SDL_MAIN_HANDLED;USE_VCPKG;CATCH_CONFIG_ENABLE_BENCHMARKING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
             <LanguageStandard>stdcpp23</LanguageStandard>
             <AdditionalIncludeDirectories>..\src;..\src\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
         </ClCompile>
@@ -95,9 +96,8 @@
             <LinkTimeCodeGeneration>Default</LinkTimeCodeGeneration>
             <LinkStatus>true</LinkStatus>
             <AdditionalOptions>/LTCG:OFF %(AdditionalOptions)</AdditionalOptions>
-            <AdditionalLibraryDirectories>$(VcpkgInstalledDir)$(VcpkgTriplet)\lib;C:\tools\vcpkg\installed\x64-windows-static\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
             <AdditionalDependencies>
-                SDL3-static.lib;SDL3_image-static.lib;SDL3_ttf-static.lib;SDL3_mixer-static.lib;freetype.lib;libpng16.lib;jpeg.lib;libwebp.lib;libwebpdemux.lib;libwebpmux.lib;libsharpyuv.lib;brotlidec.lib;brotlicommon.lib;bz2.lib;zlib.lib;sqlite3.lib;intl.lib;iconv.lib;charset.lib;winmm.lib;imm32.lib;version.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;setupapi.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+                winmm.lib;imm32.lib;version.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;setupapi.lib;cfgmgr32.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
         <PreBuildEvent>
             <Command>call "$(ProjectDir)prebuild.cmd"</Command>

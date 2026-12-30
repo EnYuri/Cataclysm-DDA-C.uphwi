@@ -28,6 +28,7 @@ TEST_CASE("utf8_display_split", "[catacharset][i18n]") {
 }
 
 TEST_CASE("base64", "[catacharset]") {
+    CHECK(base64_decode(base64_encode("")).empty());
     CHECK(base64_encode("hello") == "#aGVsbG8=");
     CHECK(base64_decode("#aGVsbG8=") == "hello");
 }

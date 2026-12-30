@@ -29,14 +29,15 @@
   </PropertyGroup>
   <PropertyGroup Label="Vcpkg">
     <VcpkgEnabled>true</VcpkgEnabled>
-    <VcpkgEnableManifest>false</VcpkgEnableManifest>
-    <VcpkgManifestInstall>false</VcpkgManifestInstall>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgInstalledDir Condition="'$(VcpkgEnableManifest)'=='true' and '$(VcpkgInstalledDir)'==''">$(MSBuildThisFileDirectory)vcpkg_installed\</VcpkgInstalledDir>
+    <VcpkgManifestInstall>true</VcpkgManifestInstall>
     <VcpkgUseStatic>true</VcpkgUseStatic>
     <VcpkgAutoLink>true</VcpkgAutoLink>
     <VcpkgUserTriplet Condition="'$(Platform)'=='Win32'">x86-windows-static</VcpkgUserTriplet>
     <VcpkgUserTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgUserTriplet>
     <VcpkgConfiguration>$(Configuration)</VcpkgConfiguration>
-    <VcpkgAdditionalInstallOptions>--clean-after-build</VcpkgAdditionalInstallOptions>
+    <VcpkgAdditionalInstallOptions>--x-no-default-features</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
 
@@ -85,7 +86,7 @@
       <DisableSpecificWarnings>4819;4146;26495;26444;26451;4068</DisableSpecificWarnings>
       <ForcedIncludeFiles>stdafx.h</ForcedIncludeFiles>
       <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>_SCL_SECURE_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;_CONSOLE;SDL_SOUND;TILES;DYNAMIC_ATLAS;LUA;SDL_BUILDING_LIBRARY;USE_VCPKG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_SCL_SECURE_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;_CONSOLE;SDL_SOUND;TILES;CATA_SDL;DYNAMIC_ATLAS;LUA;SDL_BUILDING_LIBRARY;USE_VCPKG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <AdditionalIncludeDirectories>..\src;..\src\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
@@ -152,6 +153,21 @@
     </ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ItemGroup>
+    <ComputeShader Include="$(MSBuildThisFileDirectory)..\src\shaders\*.hlsl" />
+  </ItemGroup>
+  <Target Name="StageWindowsLavapipe" BeforeTargets="PrepareForBuild" Condition="'$(CataWindowsLavapipe)' != 'false'">
+    <PropertyGroup>
+      <MesaArch Condition="'$(Platform)' == 'Win32'">x86</MesaArch>
+      <MesaArch Condition="'$(Platform)' == 'x64'">x64</MesaArch>
+    </PropertyGroup>
+    <Exec Command="cmake -DCATA_WINDOWS_LAVAPIPE_ARCH=$(MesaArch) -P &quot;$(MSBuildThisFileDirectory)build-scripts\WindowsLavapipe.cmake&quot;" />
+  </Target>
+  <Target Name="BuildWindowsShaders" BeforeTargets="PrepareForBuild"
+          Inputs="@(ComputeShader);$(MSBuildThisFileDirectory)build-scripts\windows-shaders.ps1"
+          Outputs="@(ComputeShader->'$(MSBuildThisFileDirectory)..\data\shaders\%(Filename).dxil');@(ComputeShader->'$(MSBuildThisFileDirectory)..\data\shaders\%(Filename).spv')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)build-scripts\windows-shaders.ps1&quot;" />
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

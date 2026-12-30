@@ -9,7 +9,6 @@ Used by CMakePresets.json -> "toolchainFile".
 
 C++ flags used by all builds:
 
-/MP     cl.exe build with multiple processes
 /utf-8  set source and execution character sets to UTF-8
 /bigobj increase # of sections in object files
 /sdl-   disable additional security checks
@@ -48,6 +47,9 @@ Linker flags used by all builds:
 /NXCOMPAT     same as above
 No need to force /TLBID:1 because is default
 
+CATA_MSVC_FAST_LINK replaces /DEBUG with /DEBUG:FASTLINK and skips /OPT:ICF.
+CI uses it because CI does not publish its PDB files.
+
 #]=======================================================================]
 
 # Path has changed, so this configure run will find cl.exe
@@ -56,7 +58,7 @@ set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
 set(CMAKE_C_COMPILER   cl.exe)
 set(CMAKE_CXX_COMPILER ${CMAKE_C_COMPILER})
 set(CMAKE_CXX_FLAGS_INIT "\
-/MP /utf-8 /bigobj /sdl- /FC /Gd /GS- /Gy /GF \
+/utf-8 /bigobj /sdl- /FC /Gd /GS- /Gy /GF \
 /wd4068 /wd4146 /wd4819 /wd6237 /wd6319 /wd26444 /wd26451 /wd26495 /WX- /W1 \
 /TP /Zc:forScope /Zc:inline /Zc:wchar_t"
 )
@@ -68,10 +70,14 @@ add_compile_definitions(
     LOCALIZE
     USE_VCPKG
 )
+option(CATA_MSVC_FAST_LINK "Link with /DEBUG:FASTLINK and without /OPT:ICF" OFF)
+if(CATA_MSVC_FAST_LINK)
+    add_link_options(/DEBUG:FASTLINK)
+else()
+    add_link_options(/DEBUG /OPT:ICF)
+endif()
 add_link_options(
-    /DEBUG
     /OPT:REF
-    /OPT:ICF
     /LTCG:OFF
     /MANIFEST:NO
     /INCREMENTAL:NO
@@ -79,7 +85,7 @@ add_link_options(
     /NXCOMPAT
 )
 
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # Where is vcpkg.json ?
 set(VCPKG_MANIFEST_DIR ${CMAKE_SOURCE_DIR})

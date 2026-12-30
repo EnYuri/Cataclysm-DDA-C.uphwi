@@ -88,6 +88,7 @@ runs:
           fi
 
           run_status=$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}" --jq '.status')
+          run_conclusion=$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}" --jq '.conclusion // ""')
           sha_short=${HEAD_SHA:0:7}
           commit_subject=$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}" --jq '.head_commit.message // "" | split("\n")[0]')
           timestamp=$(date -u "+%F %T")
@@ -95,7 +96,13 @@ runs:
           artifact_label="pr-${PR_NUMBER}"
           linux_url=$(artifact_url "linux-tiles-x64-${artifact_label}")
           windows_url=$(artifact_url "windows-tiles-x64-msvc-${artifact_label}")
-          macos_url=$(artifact_url "osx-tiles-x64-${artifact_label}")
+          macos_url=$(artifact_url "osx-tiles-arm-${artifact_label}")
+          if [ -z "$macos_url" ]; then
+            macos_url=$(artifact_url "osx-tiles-universal-${artifact_label}")
+          fi
+          if [ -z "$macos_url" ]; then
+            macos_url=$(artifact_url "osx-tiles-x64-${artifact_label}")
+          fi
           android_url=$(artifact_url "android-x64-${artifact_label}")
 
           content=$(
@@ -119,16 +126,26 @@ runs:
         EOF
           )
 
-          body=$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}" --jq '.body // ""')
-          clean_body=$(printf '%s' "$body" | perl -0pe 's/\n*<!-- BEGIN artifact comment -->.*?<!-- END artifact comment -->\s*//sg; s/[ \t]+\n/\n/g; s/\s+\z//')
-
-          if [ -n "$clean_body" ]; then
-            printf -v new_body '%s\n\n%s' "$clean_body" "$block"
-          else
-            new_body="$block"
+          # Remove the artifact list when a successful run built nothing (docs-only PRs).
+          if [ "$run_conclusion" = "success" ] && [ -z "${linux_url}${windows_url}${macos_url}${android_url}" ]; then
+            block=""
           fi
 
-          jq -n --arg body "$new_body" '{body: $body}' > "$RUNNER_TEMP/pr-body.json"
+          gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}" |
+            jq --arg block "$block" --arg head "$HEAD_SHA" '
+              select(.head.sha == $head) | (.body // "") as $body |
+              "(?:\\A|(?<=\\n))<!-- BEGIN artifact comment -->\\r?\\n(?:.*?\\n)?<!-- END artifact comment -->(?=\\r?\\n|\\z)" as $marker |
+              (if $block == "" then
+                 $body | sub("(?:\\r?\\n){0,2}" + $marker; ""; "m")
+               elif $body | test($marker; "m") then
+                 $body | sub($marker; $block; "m")
+               elif $body == "" then $block
+               else $body + "\n\n" + $block end) as $new |
+              select($new != $body) | {body: $new}
+            ' > "$RUNNER_TEMP/pr-body.json"
+          if [ ! -s "$RUNNER_TEMP/pr-body.json" ]; then
+            return
+          fi
           gh api -X PATCH "repos/${REPOSITORY}/pulls/${PR_NUMBER}" --input "$RUNNER_TEMP/pr-body.json" >/dev/null
           echo "Published artifact links for ${run_status} workflow run ${RUN_ID}."
         }

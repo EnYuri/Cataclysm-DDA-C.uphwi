@@ -25,10 +25,10 @@
 #include "monster.h"
 #include "mtype.h"
 #include "npc.h"
-#include "omdata.h"
 #include "options.h"
 #include "output.h"
-#include "overmapbuffer.h"
+#include "overmap/omdata.h"
+#include "overmap/overmapbuffer.h"
 #include "scent_map.h"
 #include "shadowcasting.h"
 #include "string_formatter.h"
@@ -2055,7 +2055,6 @@ void editmap::edit_mapgen()
     } );
     restore_on_out_of_scope<std::string> info_txt_prev( info_txt_curr );
     restore_on_out_of_scope<std::string> info_title_prev( info_title_curr );
-    map &here = get_map();
 
     do {
         auto abs_pos = bub_to_abs( target.xy() );

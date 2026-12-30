@@ -1,6 +1,7 @@
 #include "cata_utility.h"
 #include "fstream_utils.h"
 
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include "enum_conversions.h"
 #include "filesystem.h"
 #include "json.h"
+#include "utils/memory_stream.h"
 #include "options.h"
 #include "output.h"
 #include "rng.h"
@@ -251,17 +253,21 @@ bool cata_ofstream::is_open()
     return _file;
 }
 
-void cata_ofstream::close()
+bool cata_ofstream::close()
 {
+    bool ok = true;
     if( _stream ) {
+        _stream->exceptions( std::ios_base::goodbit );
         _stream->flush();
+        ok = !_stream->fail();
         _stream.reset();
     }
     _buffer.reset();
     if( _file ) {
-        fclose( _file );
+        ok = fclose( _file ) == 0 && ok;
         _file = nullptr;
     }
+    return ok;
 }
 
 #else // defined (_WIN32) && !defined (_MSC_VER)
@@ -291,12 +297,16 @@ bool cata_ofstream::is_open()
     return _stream && _stream->is_open();
 }
 
-void cata_ofstream::close()
+bool cata_ofstream::close()
 {
+    bool ok = true;
     if( _stream ) {
+        _stream->exceptions( std::ios_base::goodbit );
         _stream->close();
+        ok = !_stream->fail();
         _stream.reset();
     }
+    return ok;
 }
 
 #endif // defined (_WIN32) && !defined (_MSC_VER)
@@ -497,6 +507,11 @@ ofstream_wrapper::ofstream_wrapper( const std::string &path, const cata_ios_mode
 ofstream_wrapper::~ofstream_wrapper()
 {
     try {
+        if( std::uncaught_exceptions() > 0 && file_stream.is_open() ) {
+            file_stream.close();
+            remove_file( temp_path );
+            return;
+        }
         close();
     } catch( ... ) {
         // ignored in destructor
@@ -530,6 +545,18 @@ std::istream &safe_getline( std::istream &ins, std::string &str )
     }
 }
 
+void copy_stream_contents( std::istream &in, std::ostream &out )
+{
+    char bytes[16384];
+    do {
+        in.read( bytes, sizeof( bytes ) );
+        out.write( bytes, in.gcount() );
+    } while( in && out );
+    if( in.bad() || !in.eof() || !out ) {
+        throw std::ios_base::failure( "stream copy failed" );
+    }
+}
+
 bool read_from_file( const std::string &path, file_read_fn reader, bool optional )
 {
     if( optional && !file_exist( path ) ) {
@@ -541,10 +568,12 @@ bool read_from_file( const std::string &path, file_read_fn reader, bool optional
         if( !fin.is_open() ) {
             throw std::runtime_error( "opening file failed" );
         }
-        reader( *fin );
-        if( fin.bad() ) {
-            throw std::runtime_error( "reading file failed" );
-        }
+        // Hand the contents out from memory: most readers parse JSON, which seeks and tells
+        // a lot. That is slow on file streams and has a much faster path on memory.
+        auto buffer = std::ostringstream{};
+        copy_stream_contents( *fin, buffer );
+        auto contents = memory_istream( std::move( buffer ).str() );
+        reader( contents );
         return true;
 
     } catch( const std::exception &err ) {
@@ -567,14 +596,12 @@ void ofstream_wrapper::open( cata_ios_mode mode )
         throw std::runtime_error( "target path is a directory" );
     }
 
-    // Create a *unique* temporary path. No other running program should
-    // use this path. If the file exists, it must be of a *former* program
-    // instance and can savely be deleted.
-    temp_path = path + "." + get_pid_string() + ".temp";
-
-    if( file_exist( temp_path ) ) {
-        remove_file( temp_path );
-    }
+    // Multiple writers in this process can stage the same destination concurrently.
+    static std::atomic<unsigned long long> sequence{ 0 };
+    do {
+        temp_path = path + "." + get_pid_string() + "." +
+                    std::to_string( sequence.fetch_add( 1, std::memory_order_relaxed ) ) + ".temp";
+    } while( file_exist( temp_path ) );
 
     file_stream = std::move( cata_ofstream().mode( mode ).open( temp_path ) );
     if( !file_stream.is_open() ) {
@@ -588,10 +615,7 @@ void ofstream_wrapper::close()
         return;
     }
 
-    file_stream.flush();
-    bool failed = file_stream.fail();
-    file_stream.close();
-    if( failed ) {
+    if( !file_stream.close() ) {
         // Remove the incomplete or otherwise faulty file (if possible).
         // Failures from it are ignored as we can't really do anything about them.
         remove_file( temp_path );

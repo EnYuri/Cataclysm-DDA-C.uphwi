@@ -173,6 +173,12 @@
       "HEAT_FOOD",
       "HACKSAW",
       "BOLTCUTTERS",
+      "GUN_CLEAN",
+      "GUN_REPAIR",
+      "OXYTORCH",
+      "RADIOCONTROL",
+      { "type": "paint_stuff", "charge_cost": 0 },
+      { "type": "paint_stuff_cfg", "color_swap": true },
       "LUMBER",
       "WATER_PURIFIER",
       "OXYGEN_BOTTLE",
@@ -208,7 +214,7 @@
       [ "SMOKE_PIPE", 3 ],
       [ "KNIT", 3 ],
       [ "SMOOTH", 3 ],
-      [ "SEW", 3 ],
+      [ "SEW", 5 ],
       [ "PULL", 3 ],
       [ "CONTAIN", 3 ],
       [ "LIFT", 600 ],
@@ -383,7 +389,14 @@
     "volume": "0 ml",
     "bashing": 58,
     "to_hit": 3,
-    "use_action": [],
+    "use_action": [
+      "GUN_CLEAN",
+      "GUN_REPAIR",
+      "OXYTORCH",
+      "RADIOCONTROL",
+      { "type": "paint_stuff", "charge_cost": 0 },
+      { "type": "paint_stuff_cfg", "color_swap": true }
+    ],
     "extend": { "qualities": [["JACK", 2760], ["LIFT", 2760], ["SELF_JACK", 2760], ["PRY", 8], ["BUTCHER", 30], ["BIOASSEMBLE", 3]] },
     "delete": { "qualities": [["LOCKPICK", 5]] }
   },
@@ -398,10 +411,10 @@
     "bashing": 82,
     "to_hit": 5,
     "use_action": [
-      {"type": "repair_item", "item_action_type": "repair_fabric", "materials": ["cotton", "leather", "wool", "fur", "nomex", "kevlar", "neoprene", "faux_fur", "kawaii_maid", "kawaii_maid_power", "paper"], "skill": "tailor", "tool_quality": 60, "cost_scaling": 0, "move_cost": 100},
+      {"type": "repair_item", "item_action_type": "repair_fabric", "materials": ["cotton", "leather", "wool", "fur", "nomex", "kevlar", "neoprene", "faux_fur", "kawaii_maid", "kawaii_maid_power", "paper", "nylon", "gutskin", "scute"], "skill": "tailor", "tool_quality": 60, "cost_scaling": 0, "move_cost": 100},
       "sew_advanced",
-      {"type": "repair_item", "item_action_type": "repair_metal", "materials": ["kawaii_amsteel", "kawaii_amplastic", "kawaii_glass", "steel", "iron", "superalloy", "plastic", "hardsteel", "aluminum", "copper", "silver", "gold", "ceramic", "lead", "brass", "budget_steel", "glass", "clay", "exdragonscale", "emera", "firerat", "stone", "spess_plastic", "platinum"], "skill": "mechanics", "tool_quality": 60, "cost_scaling": 0, "move_cost": 100},
-      {"type": "repair_item", "item_action_type": "kawaii_maid_repair", "materials": ["maid", "acidchitin", "bone", "ceramic", "chitin", "diamond", "egg", "flesh", "freshclay", "fruit", "hflesh", "honey", "hydrocarbons", "iflesh", "junk", "powder", "veggy", "tomato", "bean", "garlic", "nut", "mushroom", "wood"], "skill": "fabrication", "tool_quality": 60, "cost_scaling": 0, "move_cost": 200},
+      {"type": "repair_item", "item_action_type": "repair_metal", "materials": ["kawaii_amsteel", "kawaii_amplastic", "kawaii_glass", "steel", "iron", "superalloy", "plastic", "hardsteel", "aluminum", "copper", "silver", "gold", "ceramic", "lead", "brass", "budget_steel", "glass", "clay", "exdragonscale", "emera", "firerat", "stone", "spess_plastic", "platinum", "rubber", "tin", "zinc", "bronze", "kevlar_rigid", "carbon_fiber"], "skill": "mechanics", "tool_quality": 60, "cost_scaling": 0, "move_cost": 100},
+      {"type": "repair_item", "item_action_type": "kawaii_maid_repair", "materials": ["maid", "acidchitin", "bone", "ceramic", "chitin", "diamond", "egg", "flesh", "freshclay", "fruit", "hflesh", "honey", "hydrocarbons", "iflesh", "junk", "powder", "veggy", "tomato", "bean", "garlic", "nut", "mushroom", "wood", "bone_heavy", "cardboard", "dry_plant"], "skill": "fabrication", "tool_quality": 60, "cost_scaling": 0, "move_cost": 200},
       {"flame": false, "type": "cauterize"},
       {"type": "firestarter", "moves": 1},
       {"type": "inscribe", "verb": "Write", "gerund": "Written", "on_terrain": true, "material_restricted": false},
@@ -413,7 +426,12 @@
       "HACKSAW",
       "GEIGER",
       "BOLTCUTTERS",
+      "GUN_CLEAN",
       "GUN_REPAIR",
+      "OXYTORCH",
+      "RADIOCONTROL",
+      { "type": "paint_stuff", "charge_cost": 0 },
+      { "type": "paint_stuff_cfg", "color_swap": true },
       "ROBOTCONTROL",
       "LUMBER",
       "multicooker",
@@ -433,7 +451,7 @@
       "MOP",
       {"type": "gps_device", "radius": 40, "additional_charges_per_tile": 0}
     ],
-    "extend": { "qualities": [["JACK", 3600], ["LIFT", 3600], ["SELF_JACK", 3600], ["BUTCHER", 80], ["LOCKPICK", 40], ["MAID_TECH", 2], ["MAID_REPLICATOR", 2]] }
+    "extend": { "qualities": [["SEW", 6], ["JACK", 3600], ["LIFT", 3600], ["SELF_JACK", 3600], ["BUTCHER", 80], ["LOCKPICK", 40], ["MAID_TECH", 2], ["MAID_REPLICATOR", 2]] }
   },
   {
     "id": "kawaii_maid_biotool_toolset",
@@ -452,7 +470,14 @@
     "description": "더미 메이드 아이템. 메이드 종합도구!",
     "max_charges": 20000000,
     "charges_per_use": 0,
-    "use_action": [],
+    "use_action": [
+      "GUN_CLEAN",
+      "GUN_REPAIR",
+      "OXYTORCH",
+      "RADIOCONTROL",
+      { "type": "paint_stuff", "charge_cost": 0 },
+      { "type": "paint_stuff_cfg", "color_swap": true }
+    ],
     "extend": { "qualities": [["JACK", 1000], ["LIFT", 1000], ["SELF_JACK", 1000], ["BIOASSEMBLE", 3]] },
     "delete": { "flags": ["NO_UNLOAD", "FIRESTARTER", "DIG_TOOL"], "qualities": [["LOCKPICK", 5]] }
   }

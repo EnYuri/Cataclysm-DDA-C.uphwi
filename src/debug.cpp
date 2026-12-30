@@ -1,4 +1,5 @@
 #include "debug.h"
+#include "debug_log_capture.h"
 
 #include <algorithm>
 #include <atomic>
@@ -22,7 +23,8 @@
 #include <regex>
 #include <set>
 #include <sstream>
-#include <sys/stat.h>
+#include <stdexcept>
+#include <filesystem>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -115,6 +117,12 @@ static std::atomic<bool> error_observed = false;
  * header + message body + newline are never interleaved across threads.
  */
 static std::mutex g_debug_log_mutex;
+
+namespace
+{
+auto capturing_errors = false;
+auto captured_errors = std::ostringstream {};
+} // namespace
 
 /** If true, debug messages will be captured,
  * used to test debugmsg calls in the unit tests
@@ -218,6 +226,26 @@ std::string capture_debugmsg::dmsg()
 capture_debugmsg::~capture_debugmsg()
 {
     capturing = false;
+}
+
+auto capture_debug_errors_during( const std::function < auto() -> void > &function ) -> std::string
+{
+    {
+        const auto lock = std::lock_guard<std::mutex>( g_debug_log_mutex );
+        if( capturing_errors ) {
+            throw std::logic_error( "Nested error log capture" );
+        }
+        captured_errors.str( "" );
+        captured_errors.clear();
+        capturing_errors = true;
+    }
+    const auto restore_capture = on_out_of_scope( []() {
+        const auto lock = std::lock_guard<std::mutex>( g_debug_log_mutex );
+        capturing_errors = false;
+    } );
+    function();
+    const auto lock = std::lock_guard<std::mutex>( g_debug_log_mutex );
+    return captured_errors.str();
 }
 
 bool debug_has_error_been_observed()
@@ -734,15 +762,14 @@ void DebugFile::init( DebugOutput output_mode, const std::string &filename )
             this->filename = filename;
             const std::string oldfile = filename + ".prev";
             bool rename_failed = false;
-            struct stat buffer;
-            if( stat( filename.c_str(), &buffer ) == 0 ) {
-                // Continue with the old log file if it's smaller than 1 MiB
-                if( buffer.st_size >= 1024 * 1024 ) {
-                    rename_failed = !rename_file( filename, oldfile );
-                }
+            const auto path = std::filesystem::u8path( filename );
+            std::error_code ec;
+            const auto size = std::filesystem::file_size( path, ec );
+            if( !ec && size >= 1024 * 1024 ) {
+                rename_failed = !rename_file( filename, oldfile );
             }
             file = std::make_shared<std::ofstream>(
-                       filename.c_str(), std::ios::out | std::ios::app );
+                       path, std::ios::out | std::ios::app );
             *file << "\n\n-----------------------------------------\n";
             *file << get_time() << " : Starting log.\n";
             DebugLog( DL::Info, DC::Main ) << "Cataclysm BN version " << getVersionString() << " " <<
@@ -1564,6 +1591,10 @@ detail::DebugLogGuard detail::realDebugLog( DL lev, DC cl, const char *filename,
         const char *line, const char *funcname )
 {
     if( lev == DL::Error ) {
+        auto lock = std::unique_lock<std::mutex>( g_debug_log_mutex );
+        if( capturing_errors ) {
+            return DebugLogGuard( captured_errors, std::move( lock ) );
+        }
         error_observed = true;
     }
 

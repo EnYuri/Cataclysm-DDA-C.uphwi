@@ -250,9 +250,9 @@ end
 
 -- Show 'not enough power' error
 mod.show_low_power_error = function()
+  -- This color is awful, but it's a cheap LCD display, what did you expect?
   --~ Message on the remote, stylized as calculator led display.
   --~ Shown when there's not enough grid charge.
-  -- This color is awful, but it's a cheap LCD display, what did you expect?
   ui.popup(locale.gettext("Low Current At Endpoint"), Color.i_green)
 end
 

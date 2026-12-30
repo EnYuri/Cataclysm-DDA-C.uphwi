@@ -4,98 +4,44 @@
     "type": "TOOL",
     "copy-from": "spear_knife",
     "category": "artifacts",
-    "weapon_category": [
-      "SPEARS"
-    ],
-    "name": {
-      "str": "MacGyver's spear"
-    },
+    "weapon_category": [ "SPEARS" ],
+    "name": { "str": "MacGyver's spear" },
     "description": "A long wooden stick extends from a large multitool. Or is it just a big multitool on the end of a wooden stick?",
     "bashing": 10,
     "cutting": 20,
     "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "SAW_W",
-        2
-      ],
-      [
-        "SAW_M",
-        2
-      ],
-      [
-        "SAW_M_FINE",
-        2
-      ],
-      [
-        "WRENCH",
-        1
-      ],
-      [
-        "WRENCH_FINE",
-        1
-      ],
-      [
-        "SCREW",
-        1
-      ],
-      [
-        "SCREW_FINE",
-        1
-      ],
-      [
-        "PRY",
-        1
-      ],
-      [
-        "COOK",
-        1
-      ],
-      [
-        "BUTCHER",
-        12
-      ]
+      [ "CUT", 1 ],
+      [ "SAW_W", 2 ],
+      [ "SAW_M", 2 ],
+      [ "SAW_M_FINE", 2 ],
+      [ "WRENCH", 1 ],
+      [ "WRENCH_FINE", 1 ],
+      [ "SCREW", 1 ],
+      [ "SCREW_FINE", 1 ],
+      [ "PRY", 1 ],
+      [ "COOK", 1 ],
+      [ "BUTCHER", 12 ]
     ],
-    "flags": [
-      "SPEAR",
-      "REACH_ATTACK",
-      "NONCONDUCTIVE",
-      "SHEATH_SPEAR"
-    ]
+    "flags": [ "SPEAR", "REACH_ATTACK", "NONCONDUCTIVE", "SHEATH_SPEAR" ]
   },
   {
     "type": "GENERIC",
     "id": "a_bwirebat",
     "copy-from": "bwirebat",
-    "name": {
-      "str_sp": "Lucile"
-    },
+    "name": { "str_sp": "Lucile" },
     "category": "artifacts",
     "description": "Eenie, meenie, miney, moe. \nA wooden bat with barbed wire coiled around it, it's blood-coated and rusted in places, but you sense an unknown power in this weapon.",
     "bashing": 29,
     "cutting": 10,
-    "techniques": [
-      "WBLOCK_1",
-      "BRUTAL2",
-      "SQ_EXECUTION"
-    ],
-    "flags": [
-      "DURABLE_MELEE",
-      "NONCONDUCTIVE",
-      "BELT_CLIP"
-    ]
+    "techniques": [ "WBLOCK_1", "BRUTAL2", "SQ_EXECUTION" ],
+    "flags": [ "DURABLE_MELEE", "NONCONDUCTIVE", "BELT_CLIP" ]
   },
   {
     "id": "a_katana",
     "type": "TOOL",
     "copy-from": "katana",
     "category": "artifacts",
-    "name": {
-      "str_sp": "Chi no Arashi"
-    },
+    "name": { "str_sp": "Chi no Arashi" },
     "description": "Wielded Blade\nRushing through the storm\nblood spattered.",
     "bashing": 6,
     "cutting": 38,
@@ -107,25 +53,16 @@
       "SQ_NITEN_FEINT",
       "WBLOCK_2"
     ],
-    "flags": [
-      "DURABLE_MELEE",
-      "SHEATH_SWORD",
-      "NONCONDUCTIVE"
-    ]
+    "flags": [ "DURABLE_MELEE", "SHEATH_SWORD", "NONCONDUCTIVE" ]
   },
   {
     "id": "a_firekatana_off",
     "type": "TOOL",
     "copy-from": "firekatana_off",
     "category": "artifacts",
-    "name": {
-      "str_sp": "Hi no Arashi"
-    },
+    "name": { "str_sp": "Hi no Arashi" },
     "description": "Fire and Sword\nWith gas flames rushing\nto burn the enemy",
-    "weapon_category": [
-      "1H_SWORDS",
-      "JAPANESE_SWORDS"
-    ],
+    "weapon_category": [ "1H_SWORDS", "JAPANESE_SWORDS" ],
     "weight": "1400 g",
     "volume": "2250 ml",
     "price": "980 USD",
@@ -153,34 +90,16 @@
       "success_message": "The Sun rises.",
       "lacks_fuel_message": "Time stands still."
     },
-    "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "BUTCHER",
-        6
-      ]
-    ],
-    "flags": [
-      "FIRE",
-      "DURABLE_MELEE",
-      "SHEATH_SWORD"
-    ]
+    "qualities": [ [ "CUT", 1 ], [ "BUTCHER", 6 ] ],
+    "flags": [ "FIRE", "DURABLE_MELEE", "SHEATH_SWORD" ]
   },
   {
     "id": "a_firekatana_on",
     "type": "TOOL",
     "category": "artifacts",
-    "name": {
-      "str_sp": "Hi no Arashi"
-    },
+    "name": { "str_sp": "Hi no Arashi" },
     "description": "Wrath of the Sun\nWhen you press the (a)\nGas Lock",
-    "weapon_category": [
-      "1H_SWORDS",
-      "JAPANESE_SWORDS"
-    ],
+    "weapon_category": [ "1H_SWORDS", "JAPANESE_SWORDS" ],
     "weight": "1400 g",
     "volume": "2250 ml",
     "price": "980 USD",
@@ -210,20 +129,9 @@
         "charges_extinguish_message": "The Light Fades.",
         "water_extinguish_message": "Your sword hisses in the water and goes out."
       },
-      {
-        "type": "firestarter",
-        "moves": 30
-      }
+      { "type": "firestarter", "moves": 30 }
     ],
-    "flags": [
-      "FIRE",
-      "LIGHT_240",
-      "CHARGEDIM",
-      "FLAMING",
-      "DURABLE_MELEE",
-      "TRADER_AVOID",
-      "WATER_EXTINGUISH"
-    ]
+    "flags": [ "FIRE", "LIGHT_240", "CHARGEDIM", "FLAMING", "DURABLE_MELEE", "TRADER_AVOID", "WATER_EXTINGUISH" ]
   },
   {
     "type": "recipe",
@@ -235,53 +143,14 @@
     "time": "30 m",
     "reversible": true,
     "decomp_learn": 4,
-    "book_learn": [
-      [
-        "welding_book",
-        8
-      ],
-      [
-        "book_icef",
-        4
-      ]
-    ],
-    "using": [
-      [
-        "welding_standard",
-        2
-      ]
-    ],
+    "book_learn": [ [ "welding_book", 8 ], [ "book_icef", 4 ] ],
+    "using": [ [ "welding_standard", 2 ] ],
     "components": [
-      [
-        [
-          "leather",
-          5
-        ]
-      ],
-      [
-        [
-          "pipe",
-          1
-        ]
-      ],
-      [
-        [
-          "a_katana",
-          1
-        ]
-      ],
-      [
-        [
-          "pilot_light",
-          1
-        ]
-      ],
-      [
-        [
-          "aux_pressurized_tank",
-          1
-        ]
-      ]
+      [ [ "leather", 5 ] ],
+      [ [ "pipe", 1 ] ],
+      [ [ "a_katana", 1 ] ],
+      [ [ "pilot_light", 1 ] ],
+      [ [ "aux_pressurized_tank", 1 ] ]
     ]
   },
   {
@@ -289,13 +158,8 @@
     "type": "TOOL",
     "copy-from": "nodachi",
     "category": "artifacts",
-    "weapon_category": [
-      "2H_SWORDS",
-      "JAPANESE_SWORDS"
-    ],
-    "name": {
-      "str_sp": "Ryu Ichimonji"
-    },
+    "weapon_category": [ "2H_SWORDS", "JAPANESE_SWORDS" ],
+    "name": { "str_sp": "Ryu Ichimonji" },
     "description": "A massive curved two-handed sword from Japan. The green dragon of the north wind is emblazoned on the blade. You are ready to strike a deadly blow against your enemies at any moment.",
     "weight": "2822 g",
     "volume": "3250 ml",
@@ -305,28 +169,11 @@
     "bashing": 6,
     "cutting": 50,
     "max_charges": 6,
-    "material": [
-      "steel",
-      "superalloy"
-    ],
+    "material": [ "steel", "superalloy" ],
     "symbol": "/",
     "color": "light_green",
-    "techniques": [
-      "WBLOCK_1",
-      "RAPID",
-      "WIDE",
-      "BRUTAL"
-    ],
-    "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "BUTCHER",
-        10
-      ]
-    ],
+    "techniques": [ "WBLOCK_1", "RAPID", "WIDE", "BRUTAL" ],
+    "qualities": [ [ "CUT", 1 ], [ "BUTCHER", 10 ] ],
     "use_action": {
       "type": "transform",
       "msg": "The dragon becomes me!",
@@ -335,30 +182,15 @@
       "need_charges": 1,
       "need_charges_msg": "You hear the voice of the sword. \"I'm charging the ultimate.\""
     },
-    "relic_data": {
-      "charges_per_activation": 1,
-      "recharge_scheme": [
-        {
-          "type": "time",
-          "req": "none",
-          "interval": "1 m",
-          "rate": 1
-        }
-      ]
-    }
+    "relic_data": { "charges_per_activation": 1, "recharge_scheme": [ { "type": "time", "req": "none", "interval": "1 m", "rate": 1 } ] }
   },
   {
     "id": "a_nodachi_on",
     "type": "TOOL",
     "copy-from": "a_nodachi",
     "category": "artifacts",
-    "weapon_category": [
-      "2H_SWORDS",
-      "JAPANESE_SWORDS"
-    ],
-    "name": {
-      "str_sp": "Ryu Ichimonji"
-    },
+    "weapon_category": [ "2H_SWORDS", "JAPANESE_SWORDS" ],
+    "name": { "str_sp": "Ryu Ichimonji" },
     "description": "A massive curved two-handed sword from Japan. The green dragon of the north wind is emblazoned on the blade. You are ready to strike a deadly blow against your enemies at any moment.",
     "weight": "2822 g",
     "volume": "3250 ml",
@@ -368,71 +200,30 @@
     "bashing": 6,
     "cutting": 110,
     "max_charges": 6,
-    "material": [
-      "steel",
-      "superalloy"
-    ],
+    "material": [ "steel", "superalloy" ],
     "symbol": "/",
     "color": "light_green",
-    "techniques": [
-      "WBLOCK_1",
-      "RAPID",
-      "WIDE",
-      "BRUTAL"
-    ],
-    "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "BUTCHER",
-        10
-      ]
-    ],
+    "techniques": [ "WBLOCK_1", "RAPID", "WIDE", "BRUTAL" ],
+    "qualities": [ [ "CUT", 1 ], [ "BUTCHER", 10 ] ],
     "turns_per_charge": 1,
     "revert_to": "a_nodachi",
-    "use_action": {
-      "type": "transform",
-      "menu_text": "Turn off",
-      "msg": "The dragon needs recharging.",
-      "target": "a_nodachi"
-    }
+    "use_action": { "type": "transform", "menu_text": "Turn off", "msg": "The dragon needs recharging.", "target": "a_nodachi" }
   },
   {
     "id": "a_zweihander",
     "copy-from": "zweihander",
     "type": "GENERIC",
-    "name": {
-      "str_sp": "highlanders"
-    },
+    "name": { "str_sp": "highlanders" },
     "description": "When you kill an enemy, you're not mopping up with rifles, arrows, rockets, or other ranged junk from a distance; you're grabbing the biggest, bloodiest knife you can see, running up to him, and slitting their stupid throat.",
-    "flags": [
-      "DURABLE_MELEE",
-      "REACH_ATTACK",
-      "SHEATH_SWORD",
-      "ALWAYS_TWOHAND"
-    ],
+    "flags": [ "DURABLE_MELEE", "REACH_ATTACK", "SHEATH_SWORD", "ALWAYS_TWOHAND" ],
     "relic_data": {
       "passive_effects": [
         {
           "has": "WIELD",
           "condition": "ALWAYS",
-          "mutations": [
-            "PRED1"
-          ],
-          "hit_you_effect": [
-            {
-              "id": "sq_lifedrain",
-              "once_in": 2
-            }
-          ],
-          "values": [
-            {
-              "value": "SPEED",
-              "multiply": 0.2
-            }
-          ]
+          "mutations": [ "PRED1" ],
+          "hit_you_effect": [ { "id": "sq_lifedrain", "once_in": 2 } ],
+          "values": [ { "value": "SPEED", "multiply": 0.2 } ]
         }
       ]
     }
@@ -440,59 +231,35 @@
   {
     "type": "SPELL",
     "id": "sq_lifedrain",
-    "name": {
-      "str": "Leech Life"
-    },
+    "name": { "str": "Leech Life" },
     "description": "leeching life on hit.",
-    "valid_targets": [
-      "hostile"
-    ],
+    "valid_targets": [ "hostile" ],
     "message": "",
     "min_range": 1,
     "max_range": 1,
     "effect": "target_attack",
-    "flags": [
-      "SILENT"
-    ],
-    "extra_effects": [
-      {
-        "id": "sq_lifedrain_2",
-        "hit_self": true
-      }
-    ]
+    "flags": [ "SILENT" ],
+    "extra_effects": [ { "id": "sq_lifedrain_2", "hit_self": true } ]
   },
   {
     "id": "sq_lifedrain_2",
     "type": "SPELL",
-    "name": {
-      "str": "Leech Life Effect"
-    },
+    "name": { "str": "Leech Life Effect" },
     "description": "yes, leech life.",
     "message": "",
-    "valid_targets": [
-      "self"
-    ],
+    "valid_targets": [ "self" ],
     "effect": "target_attack",
     "min_damage": -2,
     "max_damage": -5,
-    "flags": [
-      "RANDOM_DAMAGE",
-      "SILENT"
-    ]
+    "flags": [ "RANDOM_DAMAGE", "SILENT" ]
   },
   {
     "id": "a_broadsword",
     "type": "TOOL",
     "copy-from": "broadsword",
     "category": "artifacts",
-    "weapon_category": [
-      "1H_SWORDS",
-      "MEDIEVAL_SWORDS",
-      "DUELING_SWORDS"
-    ],
-    "name": {
-      "str": "master's sword"
-    },
+    "weapon_category": [ "1H_SWORDS", "MEDIEVAL_SWORDS", "DUELING_SWORDS" ],
+    "name": { "str": "master's sword" },
     "description": "The broadsword that has been passed down through the ages. It has been called the Master Sword, the Sword of Exorcism, the Blasphemy, the Apostate's Sword, and many other names, but one thing is certain: the hilt glows blue.",
     "weight": "1133 g",
     "volume": "1750 ml",
@@ -504,41 +271,11 @@
     "material": "steel",
     "symbol": "/",
     "color": "light_gray",
-    "techniques": [
-      "WBLOCK_2",
-      "WIDE2",
-      "SPIN2"
-    ],
-    "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "BUTCHER",
-        9
-      ]
-    ],
-    "flags": [
-      "UNBREAKABLE_MELEE",
-      "REACH_ATTACK",
-      "REACH3",
-      "SHEATH_SWORD",
-      "NONCONDUCTIVE"
-    ],
+    "techniques": [ "WBLOCK_2", "WIDE2", "SPIN2" ],
+    "qualities": [ [ "CUT", 1 ], [ "BUTCHER", 9 ] ],
+    "flags": [ "UNBREAKABLE_MELEE", "REACH_ATTACK", "REACH3", "SHEATH_SWORD", "NONCONDUCTIVE" ],
     "relic_data": {
-      "passive_effects": [
-        {
-          "has": "WIELD",
-          "condition": "ALWAYS",
-          "values": [
-            {
-              "value": "INTELLIGENCE",
-              "add": 4
-            }
-          ]
-        }
-      ]
+      "passive_effects": [ { "has": "WIELD", "condition": "ALWAYS", "values": [ { "value": "INTELLIGENCE", "add": 4 } ] } ]
     }
   },
   {
@@ -546,31 +283,15 @@
     "type": "GENERIC",
     "copy-from": "sq_hardlight_blade_off",
     "category": "artifacts",
-    "name": {
-      "str_sp": "zero sabers"
-    },
-    "description": "A particle sword with a triangular hilt. Features an wide attack and a spinning slash.",
+    "name": { "str_sp": "zero sabers" },
+    "description": "A particle sword with a triangular hilt. Features a wide attack and a spinning slash.",
     "weight": "925 g",
     "color": "light_green",
     "price_postapoc": "175 USD",
     "symbol": "/",
-    "material": [
-      "superalloy"
-    ],
-    "flags": [
-      "LEAK_DAM",
-      "RADIOACTIVE",
-      "DURABLE_MELEE",
-      "BELT_CLIP",
-      "NO_SALVAGE",
-      "NONCONDUCTIVE"
-    ],
-    "use_action": {
-      "menu_text": "Expand",
-      "type": "transform",
-      "target": "a_hardlight_blade_on",
-      "msg": "You turn on zero saber."
-    },
+    "material": [ "superalloy" ],
+    "flags": [ "LEAK_DAM", "RADIOACTIVE", "DURABLE_MELEE", "BELT_CLIP", "NO_SALVAGE", "NONCONDUCTIVE" ],
+    "use_action": { "menu_text": "Expand", "type": "transform", "target": "a_hardlight_blade_on", "msg": "You turn on zero saber." },
     "volume": "250 ml",
     "bashing": 5,
     "price": "175 USD"
@@ -580,43 +301,14 @@
     "type": "GENERIC",
     "copy-from": "a_hardlight_blade",
     "looks_like": "sq_hardlight_blade_on",
-    "weapon_category": [
-      "BATONS",
-      "DUELING_SWORDS",
-      "SHORT_SWORDS",
-      "1H_SWORDS",
-      "ENERGY_WEAPONS"
-    ],
-    "name": {
-      "str_sp": "zero sabers"
-    },
-    "description": "A particle sword with a triangular hilt. Features an wide attack and a spinning slash. Use to turn off.",
+    "weapon_category": [ "BATONS", "DUELING_SWORDS", "SHORT_SWORDS", "1H_SWORDS", "ENERGY_WEAPONS" ],
+    "name": { "str_sp": "zero sabers" },
+    "description": "A particle sword with a triangular hilt. Features a wide attack and a spinning slash. Use to turn off.",
     "to_hit": 4,
-    "techniques": [
-      "WBLOCK_2",
-      "WIDE2",
-      "SPIN2"
-    ],
-    "flags": [
-      "LEAK_DAM",
-      "RADIOACTIVE",
-      "UNBREAKABLE_MELEE",
-      "TRADER_AVOID",
-      "NO_SALVAGE",
-      "NONCONDUCTIVE"
-    ],
-    "use_action": {
-      "menu_text": "Collapse",
-      "type": "transform",
-      "target": "a_hardlight_blade",
-      "msg": "You turned off the zero saber."
-    },
-    "qualities": [
-      [
-        "BUTCHER",
-        -1
-      ]
-    ],
+    "techniques": [ "WBLOCK_2", "WIDE2", "SPIN2" ],
+    "flags": [ "LEAK_DAM", "RADIOACTIVE", "UNBREAKABLE_MELEE", "TRADER_AVOID", "NO_SALVAGE", "NONCONDUCTIVE" ],
+    "use_action": { "menu_text": "Collapse", "type": "transform", "target": "a_hardlight_blade", "msg": "You turned off the zero saber." },
+    "qualities": [ [ "BUTCHER", -1 ] ],
     "volume": "1000 ml",
     "bashing": 5,
     "cutting": 40
@@ -626,14 +318,8 @@
     "type": "TOOL",
     "copy-from": "broadsword",
     "category": "artifacts",
-    "weapon_category": [
-      "1H_SWORDS",
-      "MEDIEVAL_SWORDS",
-      "DUELING_SWORDS"
-    ],
-    "name": {
-      "str": "broken sword of purification"
-    },
+    "weapon_category": [ "1H_SWORDS", "MEDIEVAL_SWORDS", "DUELING_SWORDS" ],
+    "name": { "str": "broken sword of purification" },
     "description": "A sword imbued with divine power. It has the ability to purify evil energy and turn it into nourishment.",
     "weight": "1133 g",
     "volume": "1250 ml",
@@ -645,9 +331,7 @@
     "material": "steel",
     "symbol": "/",
     "color": "light_gray",
-    "techniques": [
-      "WBLOCK_2"
-    ],
+    "techniques": [ "WBLOCK_2" ],
     "max_charges": 1000,
     "charges_per_use": 1000,
     "use_action": {
@@ -657,149 +341,25 @@
       "need_charges": 1000,
       "need_charges_msg": "There's no response yet."
     },
-    "qualities": [
-      [
-        "CUT",
-        1
-      ],
-      [
-        "BUTCHER",
-        9
-      ]
-    ],
-    "flags": [
-      "UNBREAKABLE_MELEE",
-      "REACH_ATTACK",
-      "REACH3",
-      "SHEATH_SWORD",
-      "NONCONDUCTIVE"
-    ],
+    "qualities": [ [ "CUT", 1 ], [ "BUTCHER", 9 ] ],
+    "flags": [ "UNBREAKABLE_MELEE", "REACH_ATTACK", "REACH3", "SHEATH_SWORD", "NONCONDUCTIVE" ],
     "relic_data": {
-      "passive_effects": [
-        {
-          "has": "WIELD",
-          "condition": "ALWAYS",
-          "values": [
-            {
-              "value": "INTELLIGENCE",
-              "add": 4
-            }
-          ]
-        }
-      ],
+      "passive_effects": [ { "has": "WIELD", "condition": "ALWAYS", "values": [ { "value": "INTELLIGENCE", "add": 4 } ] } ],
       "recharge_scheme": [
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_smoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_toxic_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_tear_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_nuke_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_flame_burst",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cigsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_weedsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cracksmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_methsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_incendiary",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_relax_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_swamp_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_fungicidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_insecticidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        }
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_smoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_toxic_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_tear_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_nuke_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_flame_burst", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cigsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_weedsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cracksmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_methsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_incendiary", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_relax_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_swamp_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_fungicidal_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_insecticidal_gas", "int_min": 1, "int_max": 3 }
       ]
     }
   },
@@ -808,14 +368,8 @@
     "type": "TOOL",
     "copy-from": "a_longsword",
     "category": "artifacts",
-    "weapon_category": [
-      "1H_SWORDS",
-      "MEDIEVAL_SWORDS",
-      "DUELING_SWORDS"
-    ],
-    "name": {
-      "str": "sword of purification"
-    },
+    "weapon_category": [ "1H_SWORDS", "MEDIEVAL_SWORDS", "DUELING_SWORDS" ],
+    "name": { "str": "sword of purification" },
     "description": "The sword of purification has been restored to its original form. But its hidden power has yet to be unleashed. Perhaps it can repair the tear in reality?",
     "weight": "1548 g",
     "volume": "1750 ml",
@@ -832,160 +386,26 @@
       "need_charges_msg": "There's no response yet."
     },
     "relic_data": {
-      "passive_effects": [
-        {
-          "has": "WIELD",
-          "condition": "ALWAYS",
-          "values": [
-            {
-              "value": "INTELLIGENCE",
-              "add": 4
-            }
-          ]
-        }
-      ],
+      "passive_effects": [ { "has": "WIELD", "condition": "ALWAYS", "values": [ { "value": "INTELLIGENCE", "add": 4 } ] } ],
       "recharge_scheme": [
-        {
-          "type": "trap",
-          "rate": 5,
-          "message": "The portal collapses!",
-          "trap": "tr_portal"
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 10,
-          "field": "fd_fatigue",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 2,
-          "field": "fd_tindalos_rift",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "rate": 1,
-          "field": "fd_fire",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_smoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_toxic_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_tear_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_nuke_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_flame_burst",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cigsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_weedsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cracksmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_methsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_incendiary",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_relax_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_swamp_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_fungicidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_insecticidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        }
+        { "type": "trap", "rate": 5, "message": "The portal collapses!", "trap": "tr_portal" },
+        { "type": "field", "interval": "1 s", "rate": 10, "field": "fd_fatigue", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 2, "field": "fd_tindalos_rift", "int_min": 1, "int_max": 3 },
+        { "type": "field", "rate": 1, "field": "fd_fire", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_smoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_toxic_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_tear_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_nuke_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_flame_burst", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cigsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_weedsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cracksmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_methsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_incendiary", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_relax_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_swamp_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_fungicidal_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_insecticidal_gas", "int_min": 1, "int_max": 3 }
       ]
     }
   },
@@ -994,14 +414,8 @@
     "type": "TOOL",
     "copy-from": "a_longsword",
     "category": "artifacts",
-    "weapon_category": [
-      "1H_SWORDS",
-      "MEDIEVAL_SWORDS",
-      "DUELING_SWORDS"
-    ],
-    "name": {
-      "str": "sword of purification"
-    },
+    "weapon_category": [ "1H_SWORDS", "MEDIEVAL_SWORDS", "DUELING_SWORDS" ],
+    "name": { "str": "sword of purification" },
     "description": "A holy sword that has fully unleashed its hidden power. Spells can be cast to deal massive damage to a single target.",
     "weight": "1648 g",
     "volume": "2250 ml",
@@ -1018,189 +432,41 @@
       "level": 0
     },
     "relic_data": {
-      "passive_effects": [
-        {
-          "has": "WIELD",
-          "condition": "ALWAYS",
-          "values": [
-            {
-              "value": "INTELLIGENCE",
-              "add": 4
-            }
-          ]
-        }
-      ],
+      "passive_effects": [ { "has": "WIELD", "condition": "ALWAYS", "values": [ { "value": "INTELLIGENCE", "add": 4 } ] } ],
       "recharge_scheme": [
-        {
-          "type": "trap",
-          "rate": 5,
-          "message": "The portal collapses!",
-          "trap": "tr_portal"
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 10,
-          "field": "fd_fatigue",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 2,
-          "field": "fd_tindalos_rift",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "rate": 1,
-          "field": "fd_fire",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_smoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_toxic_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_tear_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_nuke_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_flame_burst",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cigsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_weedsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_cracksmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_methsmoke",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_incendiary",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_relax_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_swamp_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_fungicidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        },
-        {
-          "type": "field",
-          "interval": "1 s",
-          "rate": 1,
-          "field": "fd_insecticidal_gas",
-          "int_min": 1,
-          "int_max": 3
-        }
+        { "type": "trap", "rate": 5, "message": "The portal collapses!", "trap": "tr_portal" },
+        { "type": "field", "interval": "1 s", "rate": 10, "field": "fd_fatigue", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 2, "field": "fd_tindalos_rift", "int_min": 1, "int_max": 3 },
+        { "type": "field", "rate": 1, "field": "fd_fire", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_smoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_toxic_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_tear_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_nuke_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_flame_burst", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cigsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_weedsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_cracksmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_methsmoke", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_incendiary", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_relax_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_swamp_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_fungicidal_gas", "int_min": 1, "int_max": 3 },
+        { "type": "field", "interval": "1 s", "rate": 1, "field": "fd_insecticidal_gas", "int_min": 1, "int_max": 3 }
       ]
     }
   },
   {
     "type": "SPELL",
     "id": "arcana_item_ritual_blade_restoration",
-    "name": {
-      "str": "Rehabilitation"
-    },
+    "name": { "str": "Rehabilitation" },
     "description": "Restores a large amount of stamina and splits an enemy.",
     "sprite": "fd_fatigue",
-    "valid_targets": [
-      "self",
-      "hostile"
-    ],
-    "extra_effects": [
-      {
-        "id": "arcana_item_ritual_blade_cleaving",
-        "hit_self": false
-      }
-    ],
+    "valid_targets": [ "self", "hostile" ],
+    "extra_effects": [ { "id": "arcana_item_ritual_blade_cleaving", "hit_self": false } ],
     "message": "A pulse of pure dimensional energy lances from your blade!",
     "effect": "recover_energy",
     "effect_str": "STAMINA",
-    "flags": [
-      "SILENT",
-      "NO_HANDS",
-      "NO_LEGS"
-    ],
+    "flags": [ "SILENT", "NO_HANDS", "NO_LEGS" ],
     "min_damage": 6500,
     "max_damage": 6500,
     "min_range": 3,
@@ -1209,23 +475,14 @@
   {
     "type": "SPELL",
     "id": "arcana_item_ritual_blade_cleaving",
-    "name": {
-      "str": "Divine Wrath"
-    },
+    "name": { "str": "Divine Wrath" },
     "description": "Splits an enemy.",
     "sprite": "fd_fatigue",
-    "valid_targets": [
-      "hostile"
-    ],
+    "valid_targets": [ "hostile" ],
     "message": "",
     "effect": "target_attack",
     "effect_str": "dazed",
-    "flags": [
-      "NO_HANDS",
-      "NO_LEGS",
-      "RANDOM_DAMAGE",
-      "RANDOM_DURATION"
-    ],
+    "flags": [ "NO_HANDS", "NO_LEGS", "RANDOM_DAMAGE", "RANDOM_DURATION" ],
     "sound_description": "echoing lightning!",
     "min_damage": 750,
     "max_damage": 1250,

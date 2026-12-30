@@ -67,6 +67,7 @@ static const ammo_effect_str_id ammo_effect_STREAM( "STREAM" );
 static const ammo_effect_str_id ammo_effect_STREAM_BIG( "STREAM_BIG" );
 static const ammo_effect_str_id ammo_effect_TANGLE( "TANGLE" );
 static const ammo_effect_str_id ammo_effect_THROWN( "THROWN" );
+static const ammo_effect_str_id ammo_effect_WIDE( "WIDE" );
 
 static const efftype_id effect_tied( "tied" );
 
@@ -320,7 +321,7 @@ static auto projectile_attack_impl( const projectile &proj_arg, const tripoint_b
     Creature *target_critter = g->critter_at( target_arg );
     map &here = get_map();
     const auto target_size = target_critter != nullptr ?
-                             target_critter->ranged_target_size() :
+                             target_critter->ranged_target_size( proj_arg.has_effect( ammo_effect_WIDE ) ) :
                              here.inbounds( target_arg ) ? here.ranged_target_size( target_arg ) : 0.0;
     projectile_attack_aim const aim = projectile_attack_roll( dispersion, range, target_size );
 
@@ -577,7 +578,7 @@ static auto projectile_attack_impl( const projectile &proj_arg, const tripoint_b
         if( critter != nullptr && tp != target_arg ) {
             // Unintentional hit
             cur_missed_by = std::max( rng_float( 0.1, 1.5 - aim.missed_by ) /
-                                      critter->ranged_target_size(), 0.4 );
+                                      critter->ranged_target_size( proj.has_effect( ammo_effect_WIDE ) ), 0.4 );
         }
 
         if( here.obstructed_by_vehicle_rotation( prev_point, tp ) ) {

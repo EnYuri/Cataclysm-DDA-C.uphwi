@@ -8,15 +8,16 @@
 #include "data_vars.h"
 #include "hsv_color.h"
 #include "numeric_interval.h"
-#include "poly_serialized.h"
 #include "translations.h"
 #include "type_id.h"
 #include "units.h"
+#include "utils/poly_serialized.h"
 #include "value_ptr.h"
 
 #include <array>
 #include <bitset>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
@@ -33,6 +34,17 @@ struct ter_t;
 struct tripoint;
 
 using iexamine_function = void (*)(player&, const tripoint_bub_ms&);
+
+/**
+ * Which auto-forage options (see the AUTO_FORAGING game option) may harvest this
+ * terrain/furniture without player interaction. Values may be combined.
+ */
+enum class forage_class : std::uint8_t {
+    none = 0,
+    bushes = 1 << 0,
+    trees = 1 << 1,
+    flowers = 1 << 2,
+};
 
 struct ranged_bash_info {
     numeric_interval<int> reduction; // Damage reduction when shot. Rolled like rng(min, max).
@@ -455,6 +467,9 @@ protected:
 
 private:
     std::set<std::string> flags; // string flags which possibly refer to what's documented above.
+    std::optional<bool> flammable_override;
+    bool flammable_ash = false;
+    bool flammable_hard = false;
     std::bitset<NUM_TERFLAGS> bitflags; // bitfield of -certain- string flags which are heavily
                                         // checked
 
@@ -500,6 +515,7 @@ public:
 
     iexamine_function examine; // What happens when the terrain/furniture is examined
     std::string examine_action_id;
+    forage_class forage_classes = forage_class::none;
 
     data_vars::data_set default_vars;
 
@@ -512,6 +528,7 @@ public:
          harvest_id::NULL_ID()}};
 
     bool transparent = false;
+    bool flammable = false;
 
     auto get_flags() const -> const std::set<std::string>& { return flags; }
 
@@ -529,6 +546,16 @@ public:
 
     auto connects_to(int test_connect_group) const -> bool {
         return connect_group != TERCONN_NONE && connect_group == test_connect_group;
+    }
+
+    auto is_flammable() const -> bool { return flammable; }
+
+    auto is_ash_flammable() const -> bool { return flammable && flammable_ash; }
+
+    auto is_hard_flammable() const -> bool { return flammable && flammable_hard; }
+
+    auto is_basic_flammable() const -> bool {
+        return flammable && !flammable_ash && !flammable_hard;
     }
 
     auto symbol() const -> int;
@@ -631,11 +658,17 @@ struct fluid_grid_data {
     bool allow_input = false;
     bool allow_output = false;
     std::set<itype_id> allowed_liquids;
+    bool universal_liquids = false;
+    bool autofill = false;
     std::optional<units::volume> capacity;
     bool use_keg_capacity = false;
     std::optional<furn_str_id> connected_variant;
     std::optional<furn_str_id> disconnected_variant;
     std::optional<fluid_grid_transformer_config> transformer;
+
+    auto allows_liquid(const itype_id& liquid) const -> bool {
+        return universal_liquids || allowed_liquids.contains(liquid);
+    }
 };
 
 struct furn_t: map_data_common_t {

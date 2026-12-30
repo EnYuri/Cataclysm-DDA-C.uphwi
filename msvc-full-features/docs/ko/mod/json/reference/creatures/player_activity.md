@@ -85,11 +85,17 @@ who:assign_lua_activity({
 
 - multi_activity(false): 더 이상 작업할 수 없을 때까지 활동을 반복합니다. NPC와 아바타의 구역 활동에 사용됩니다.
 
+- bubble_size_effect( none ): 이 활동 중 현실 버블의 크기입니다. `none`은 보통 크기, `mobile`은 "Mobile Activity Bubble Size" 옵션 크기(구역 활동, 이동), `idle`은 "Idle Activity Bubble Size" 옵션 크기(수면, 독서, 대기)입니다. `idle`이면 `time_skip`의 기본값은 true입니다.
+
+- time_skip( `bubble_size_effect`가 `idle`이면 true ): true이면 이 활동 중 시간 건너뛰기 구간을 쓸 수 있습니다. 이 구간에서는 활동, 스태미나 회복, 몬스터, NPC, 불을 매 턴 진행하고, 배고픔, 목마름, 피로, 회복, 아이템 노화는 구간이 끝날 때 한 번에 처리합니다. false이면 이 활동은 한 턴씩 진행합니다.
+
 - refuel_fires( false ): true이면 장기 활동 중 캐릭터가 자동으로 불에 연료를 보충합니다.
 
 - auto_needs( false ): true이면 장기 활동 중 캐릭터가 특정 자동 소비 구역에서 자동으로 먹고 마십니다.
 
 - rest_amount( 0.0 ): HP 회복과 관련하여 활동이 얼마나 휴식을 제공하는지 나타냅니다. `rest_amount`가 0.2이면 활동을 수행하는 동안 수면 시 HP 회복량의 20%를 제공합니다.
+
+- suppress_comfort_lines( false ): `rest_amount`가 0보다 큰 활동을 수행할 때 플레이어의 편안함에 관한 문구를 표시할지 결정합니다. false이면 표시하고 true이면 숨깁니다.
 
 ## 종료
 

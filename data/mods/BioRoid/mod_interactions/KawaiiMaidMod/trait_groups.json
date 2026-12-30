@@ -1,0 +1,9 @@
+[
+  {
+    "type": "trait_group",
+    "id": "BIOROID_starting_trait_n_rolls",
+    "subtype": "collection",
+    "//": "cuphwi: SQUEAMISH lives in KawaiiMaidMod on BN; appended only when it is active",
+    "traits": [ { "trait": "SQUEAMISH", "prob": 10 } ]
+  }
+]

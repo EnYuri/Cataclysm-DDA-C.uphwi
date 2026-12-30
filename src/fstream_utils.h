@@ -46,7 +46,7 @@ struct cata_ofstream {
         bool fail();
         bool bad();
         void flush();
-        void close();
+        bool close();
 
         std::ostream &operator*();
         std::ostream *operator->();
@@ -102,6 +102,9 @@ struct cata_ifstream {
 using file_read_fn = const std::function<void( std::istream & )> &;
 using file_read_json_fn = const std::function<void( JsonIn & )> &;
 using file_write_fn = const std::function<void( std::ostream & )> &;
+
+// Copy the remaining bytes, including an empty input. Throws on a read or write error.
+void copy_stream_contents( std::istream &in, std::ostream &out );
 
 /**
  * Open a file for writing, calls the writer on that stream.

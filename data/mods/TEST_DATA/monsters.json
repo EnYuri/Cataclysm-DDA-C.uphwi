@@ -1,4 +1,165 @@
 [
+  { "type": "monstergroup", "id": "GROUP_TEST_DEFAULT_MEMBER", "default": "mon_test_special_attack" },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_WEIGHT_BASE",
+    "monsters": [ { "monster": "mon_test_special_attack", "weight": 1000 } ]
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_WEIGHT_EXTENDED",
+    "copy-from": "GROUP_TEST_WEIGHT_BASE",
+    "extend": { "monsters": [ { "monster_group": "GROUP_TEST_DEFAULT_MEMBER", "weight": 20 } ] }
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_WEIGHT_DELETED",
+    "copy-from": "GROUP_TEST_WEIGHT_EXTENDED",
+    "delete": { "monsters": [ { "monster": "mon_test_special_attack" } ] }
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_WEIGHT_ADJUSTED",
+    "copy-from": "GROUP_TEST_WEIGHT_EXTENDED",
+    "relative": { "freq_total": 7 }
+  },
+  {
+    "type": "MONSTER",
+    "id": "mon_test_group_blacklisted",
+    "copy-from": "debug_mon",
+    "name": { "str": "blacklisted test monster" }
+  },
+  { "type": "MONSTER_BLACKLIST", "monsters": [ "mon_test_group_blacklisted" ] },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_FILTERED_MEMBERS",
+    "default": "mon_test_group_blacklisted",
+    "monsters": [
+      { "monster": "mon_test_group_blacklisted", "weight": 1 },
+      { "monster_group": "GROUP_TEST_DEFAULT_MEMBER", "weight": 1 }
+    ]
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_FIXED_PACK",
+    "monsters": [ { "monster": "mon_test_special_attack", "weight": 1, "pack_size": [ 3, 3 ] } ]
+  },
+  { "type": "monstergroup", "id": "GROUP_TEST_REBASED", "copy-from": "GROUP_TEST_FIXED_PACK" },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_REBASED",
+    "//": "Simulate a mod replacing an existing group's parent.",
+    "copy-from": "GROUP_TEST_DEFAULT_MEMBER"
+  },
+  {
+    "type": "mapgen",
+    "update_mapgen_id": "test_place_pack",
+    "method": "json",
+    "object": {
+      "place_monster": [
+        { "group": "GROUP_TEST_FIXED_PACK", "x": 0, "y": 0, "pack_size": 2 },
+        { "group": "GROUP_TEST_FIXED_PACK", "x": 1, "y": 0, "pack_size": 2, "use_pack_size": true }
+      ]
+    }
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_NIGHT_MEMBER",
+    "monsters": [ { "monster": "mon_test_special_attack", "weight": 1, "conditions": [ "NIGHT" ] } ]
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_LIMITED_FREQUENCY",
+    "freq_total": 1,
+    "monsters": [
+      { "monster": "mon_test_special_attack", "freq": 1 },
+      { "monster_group": "GROUP_TEST_NIGHT_MEMBER", "freq": 1 }
+    ]
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_NESTED_DEFAULT_PACK",
+    "monsters": [ { "monster_group": "GROUP_TEST_DEFAULT_MEMBER", "weight": 1, "pack_size": [ 2, 2 ] } ]
+  },
+  {
+    "type": "monstergroup",
+    "id": "GROUP_TEST_REPEATED_SUBGROUP",
+    "monsters": [
+      { "monster_group": "GROUP_TEST_NIGHT_MEMBER", "weight": 1 },
+      { "monster_group": "GROUP_TEST_NIGHT_MEMBER", "weight": 1 }
+    ]
+  },
+  {
+    "id": "mon_test_special_attack",
+    "copy-from": "debug_mon",
+    "type": "MONSTER",
+    "name": { "str": "special attack test monster" },
+    "description": "This monster exists only for testing purposes.",
+    "clairvoyance": 10,
+    "special_attacks": [
+      {
+        "type": "melee",
+        "id": "test",
+        "cooldown": 7,
+        "move_cost": 23,
+        "damage_max_instance": [ { "damage_type": "bash", "amount": 0 } ]
+      }
+    ]
+  },
+  {
+    "id": "mon_test_lua_attitude_recursion",
+    "copy-from": "debug_mon",
+    "type": "MONSTER",
+    "name": { "str": "recursive attitude test monster" },
+    "description": "This monster exists only for testing purposes.",
+    "clairvoyance": 10,
+    "lua_attitude": "test_recursive_attitude",
+    "special_attacks": [
+      {
+        "type": "melee",
+        "id": "test",
+        "cooldown": 7,
+        "move_cost": 10,
+        "damage_max_instance": [ { "damage_type": "bash", "amount": 0 } ]
+      }
+    ]
+  },
+  {
+    "id": "mon_test_special_attack_pair",
+    "copy-from": "debug_mon",
+    "type": "MONSTER",
+    "name": { "str": "paired special attack test monster" },
+    "description": "This monster exists only for testing purposes.",
+    "clairvoyance": 10,
+    "special_attacks": [
+      {
+        "type": "melee",
+        "id": "alpha",
+        "cooldown": 7,
+        "move_cost": 10,
+        "damage_max_instance": [ { "damage_type": "bash", "amount": 0 } ]
+      },
+      {
+        "type": "melee",
+        "id": "beta",
+        "cooldown": 9,
+        "move_cost": 10,
+        "damage_max_instance": [ { "damage_type": "bash", "amount": 0 } ]
+      }
+    ]
+  },
+  {
+    "id": "mon_test_lua_read_bindings",
+    "copy-from": "debug_mon",
+    "type": "MONSTER",
+    "name": { "str": "Lua read binding test monster" },
+    "description": "This monster exists only for testing purposes.",
+    "clairvoyance": 10,
+    "melee_dice": 2,
+    "melee_dice_sides": 3,
+    "melee_damage": [ { "damage_type": "cut", "amount": 4 } ],
+    "grab_strength": 5
+  },
   {
     "id": "mon_test_bash",
     "copy-from": "debug_mon",
@@ -14,6 +175,14 @@
     "name": { "str": "unstabbable monster" },
     "description": "This monster exists only for testing purposes.",
     "armor_stab": 1000
+  },
+  {
+    "id": "mon_test_glowing",
+    "copy-from": "debug_mon",
+    "type": "MONSTER",
+    "name": { "str": "glowing test monster" },
+    "description": "This monster exists only for testing purposes.",
+    "luminance": 25
   },
   {
     "id": "mon_test_lua_upgrade_zombie",

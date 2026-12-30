@@ -23,8 +23,7 @@ namespace cata_gpu {
 // Tile arrays use submap-local flat indexing: idx = sx * SEEY + sy.
 // C-array [SEEX][SEEY] is contiguous with the same layout so memcpy is valid.
 //
-// All integer fields are uint32_t to match HLSL's uint without byte-packing.
-// The HLSL struct must match this layout exactly.
+// The shader reads this layout as 32-bit words and reinterprets floats and signed offsets.
 // ---------------------------------------------------------------------------
 struct transparency_submap_in {
     uint32_t ter_ids[SEEX * SEEY];       // terrain int_id values
@@ -83,7 +82,8 @@ struct transparency_submap_ref {
 // Rebuild ter_transparent / furn_transparent from the currently loaded type
 // registries.  Call once after world load and again when the active mod set
 // changes.
-auto rebuild_transparency_luts(transparency_luts& luts) -> void;
+auto rebuild_transparency_luts() -> void;
+auto get_transparency_luts() -> const transparency_luts&;
 
 // Collect transparency_submap_ref records for all submaps at zlev.
 // Uses only public map/cache accessors and resident mapbuffer lookup.

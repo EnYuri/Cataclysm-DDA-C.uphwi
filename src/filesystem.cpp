@@ -11,6 +11,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <iterator>
@@ -19,6 +20,7 @@
 #include "debug.h"
 #include "catacharset.h"
 #include "fstream_utils.h"
+#include "filesystem_path.h"
 #include "string_utils.h"
 
 #if defined(_WIN32)
@@ -55,6 +57,23 @@ bool assure_dir_exist( const std::string &path )
     return do_mkdir( path );
 }
 
+bool create_file_exclusively( const std::string &path )
+{
+#if defined(_WIN32)
+    auto *file = _wfopen( utf8_to_wstr( path ).c_str(), L"wbx" );
+#else
+    auto *file = std::fopen( path.c_str(), "wbx" );
+#endif
+    if( !file ) {
+        return false;
+    }
+    if( std::fclose( file ) != 0 ) {
+        remove_file( path );
+        return false;
+    }
+    return true;
+}
+
 bool dir_exist( const std::string &path )
 {
     DIR *dir = opendir( path.c_str() );
@@ -84,9 +103,9 @@ bool file_exist( const std::string &path )
 
 std::string as_norm_dir( const std::string &path )
 {
-    std::filesystem::path dir = std::filesystem::path( path ) / std::filesystem::path{};
+    std::filesystem::path dir = std::filesystem::u8path( path ) / std::filesystem::path{};
     std::filesystem::path norm = dir.lexically_normal();
-    const std::string ret = norm.generic_string();
+    const std::string ret = generic_utf8_path( norm );
     if( ret == "." ) {
         return "./"; // TODO Change the many places that use strings instead of paths
     }
@@ -134,8 +153,7 @@ bool remove_directory( const std::string &path )
 bool remove_tree( const std::string &path )
 {
     try {
-        // C++20 - path constructor can take the string as is but it fails on windows
-        std::filesystem::remove_all( std::filesystem::path( path ) );
+        std::filesystem::remove_all( std::filesystem::u8path( path ) );
     } catch( std::filesystem::filesystem_error &e ) {
         dbg( DL::Error ) << "remove_tree [" << path << "] failed with \"" << e.what() << "\".";
         return false;
@@ -161,12 +179,29 @@ std::string read_entire_file( const std::string &path )
     if( !infile.is_open() ) {
         return "";
     }
-    std::string ret = std::string( std::istreambuf_iterator<char>( *infile ),
-                                   std::istreambuf_iterator<char>() );
-    if( infile.fail() ) {
-        return "";
+    // Read in one go when the size is known, avoiding repeated buffer growth.
+    auto &in = *infile;
+    in.seekg( 0, std::ios::end );
+    const auto size = static_cast<std::streamoff>( in.tellg() );
+    if( size >= 0 ) {
+        in.seekg( 0, std::ios::beg );
+        auto ret = std::string( static_cast<size_t>( size ), '\0' );
+        in.read( ret.data(), size );
+        if( !in.fail() ) {
+            return ret;
+        }
+        // A file with a known size could not be read completely.
+        return {};
     }
-    return ret;
+    // The input may be non-seekable.
+    in.clear();
+    auto buffer = std::ostringstream{};
+    try {
+        copy_stream_contents( in, buffer );
+    } catch( const std::ios_base::failure & ) {
+        return {};
+    }
+    return std::move( buffer ).str();
 }
 
 namespace
@@ -480,10 +515,9 @@ bool copy_file( const std::string &source_path, const std::string &dest_path )
     if( !source_stream.is_open() ) {
         return false;
     }
-    bool res = write_to_file( dest_path, [&]( std::ostream & dest_stream ) {
-        dest_stream << source_stream->rdbuf();
+    return write_to_file( dest_path, [&]( std::ostream & dest_stream ) {
+        copy_stream_contents( *source_stream, dest_stream );
     }, "" );
-    return res && !source_stream.fail();
 }
 
 std::string ensure_valid_file_name( const std::string &file_name )

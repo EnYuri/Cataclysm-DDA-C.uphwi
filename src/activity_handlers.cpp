@@ -1,4 +1,5 @@
 #include "activity_handlers.h"
+#include "book_scanning.h"
 
 #include <algorithm>
 #include <climits>
@@ -36,9 +37,12 @@
 #include "crafting_quality.h"
 #include "creature.h"
 #include "damage.h"
+#include "digital_media.h"
 #include "debug.h"
+#include "catalua_coord.h"
 // TODO (https://github.com/cataclysmbn/Cataclysm-BN/issues/1612):
 // Remove that include after implementing repair_activity_actor.
+#include "catalua_hooks.h"
 #include "distribution_grid.h"
 #include "enums.h"
 #include "event.h"
@@ -57,6 +61,7 @@
 #include "int_id.h"
 #include "inventory.h"
 #include "item.h"
+#include "item/item_charge.h"
 #include "item_contents.h"
 #include "item_group.h"
 #include "itype.h"
@@ -77,9 +82,9 @@
 #include "morale_types.h"
 #include "mtype.h"
 #include "npc.h"
-#include "omdata.h"
 #include "output.h"
-#include "overmapbuffer.h"
+#include "overmap/omdata.h"
+#include "overmap/overmapbuffer.h"
 #include "player.h"
 #include "player_activity.h"
 #include "point.h"
@@ -98,6 +103,7 @@
 #include "type_id.h"
 #include "ui.h"
 #include "units.h"
+#include "utils/success_chance.h"
 #include "vehicle/veh_interact.h"
 #include "vehicle/vehicle.h"
 #include "vehicle/vehicle_part.h"
@@ -225,6 +231,7 @@ static const itype_id itype_rope_makeshift_30( "rope_makeshift_30" );
 static const itype_id itype_splinter( "splinter" );
 static const itype_id itype_stick_long( "stick_long" );
 static const itype_id itype_vine_30( "vine_30" );
+static const itype_id itype_wind( "wind" );
 static const itype_id itype_wool_staple( "wool_staple" );
 
 static const zone_type_id zone_type_FARM_PLOT( "FARM_PLOT" );
@@ -265,6 +272,7 @@ using namespace activity_handlers;
 
 const std::map< activity_id, std::function<void( player_activity *, player * )> >
 activity_handlers::do_turn_functions = {
+    { activity_id( "ACT_SCAN_BOOK" ), scan_book_do_turn },
     { ACT_BURROW, burrow_do_turn },
     { ACT_CRAFT, craft_do_turn },
     { ACT_FILL_LIQUID, fill_liquid_do_turn },
@@ -330,6 +338,7 @@ activity_handlers::do_turn_functions = {
 
 const std::map< activity_id, std::function<void( player_activity *, player * )> >
 activity_handlers::finish_functions = {
+    { activity_id( "ACT_SCAN_BOOK" ), scan_book_finish },
     { ACT_BURROW, burrow_finish },
     { ACT_BUTCHER, butcher_finish },
     { ACT_BUTCHER_FULL, butcher_finish },
@@ -628,11 +637,9 @@ butchery_setup consider_butchery( const item &corpse_item, player &u, butcher_ty
     }
     // workshop butchery (full) prequisites
     if( action == BUTCHER_FULL ) {
-        const bool has_rope = inv.has_amount( itype_rope_30, 1 ) ||
-                              inv.has_amount( itype_rope_makeshift_30, 1 ) ||
-                              inv.has_amount( itype_hd_tow_cable, 1 ) ||
-                              inv.has_amount( itype_vine_30, 1 ) ||
-                              inv.has_amount( itype_grapnel, 1 );
+        const bool has_rope = inv.has_item_with( []( const item & it ) {
+            return it.has_flag( flag_BUTCHERY_ROPE );
+        } );
         const bool big_corpse = corpse.size >= creature_size::medium;
         // cuphwi: a high-end powered butchery tool (BUTCHER quality 25+) is capable enough that
         // it no longer needs a rope+tree / rack / table rig to field a full butchery.
@@ -1577,6 +1584,9 @@ void activity_handlers::milk_finish( player_activity *act, player *p )
 
 void activity_handlers::fill_liquid_do_turn( player_activity *act, player *p )
 {
+    static constexpr size_t liquid_target_amount_index = 3;
+    static constexpr int liquid_transfer_all = -1;
+
     player_activity &act_ref = *act;
     map &here = get_map();
     try {
@@ -1587,31 +1597,55 @@ void activity_handlers::fill_liquid_do_turn( player_activity *act, player *p )
                      &act_ref]( const std::function < detached_ptr<item>( detached_ptr<item> &&it ) > & cb ) {
             auto pos = act_ref.coords.at( 0 );
             static const units::volume volume_per_second = units::from_liter( 4.0F / 6.0F );
-            int charges;
-            detached_ptr<item> source;
+            const auto amount_index = act_ref.values.size() > liquid_target_amount_index ?
+                                      liquid_target_amount_index : act_ref.values.size();
+            const auto remaining_limit = amount_index < act_ref.values.size() ?
+                                         act_ref.values[ amount_index ] : liquid_transfer_all;
+            int transferred = 0;
+            bool finished = true;
             switch( source_type ) {
                 case LST_INFINITE_MAP:
-                    source = here.water_from( abs_to_bub( pos ) );
-                    charges = std::max( 1, source->charges_per_volume( volume_per_second ) );
-                    source->charges = charges;
-                    source = cb( std::move( source ) );
-                    return source && source->charges == charges;
-                case LST_VEHICLE:
-                    auto vp = here.veh_at( pos );
-                    if( !vp ) {
-                        debugmsg( "Lost track of vehicle source for fill_liquid activity" );
-                    }
-                    item &base = vp->vehicle().part( act_ref.values.at( 1 ) ).get_base();
-                    if( base.contents.empty() ) {
+                    if( remaining_limit == 0 ) {
                         return true;
+                    } else {
+                        detached_ptr<item> source = here.water_from( abs_to_bub( pos ) );
+                        const auto charges_per_turn = std::max( 1, source->charges_per_volume( volume_per_second ) );
+                        const auto charges = remaining_limit > 0 ? std::min( charges_per_turn, remaining_limit ) :
+                                             charges_per_turn;
+                        source->charges = charges;
+                        source = cb( std::move( source ) );
+                        transferred = charges - ( source ? source->charges : 0 );
+                        finished = transferred == 0;
                     }
-                    item &source_it = base.contents.back();
-                    charges = std::max( 1, source_it.charges_per_volume( volume_per_second ) );
-                    int orig = source_it.charges;
-                    source_it.attempt_split( charges, cb );
-                    return source_it.charges == 0 || source_it.charges == orig;
+                    break;
+                case LST_VEHICLE:
+                    if( remaining_limit == 0 ) {
+                        return true;
+                    } else {
+                        const auto vp = here.veh_at( pos );
+                        if( !vp ) {
+                            debugmsg( "Lost track of vehicle source for fill_liquid activity" );
+                        }
+                        item &base = vp->vehicle().part( act_ref.values.at( 1 ) ).get_base();
+                        if( base.contents.empty() ) {
+                            return true;
+                        }
+                        item &source_it = base.contents.back();
+                        const auto charges_per_turn = std::max( 1, source_it.charges_per_volume( volume_per_second ) );
+                        const auto charges = remaining_limit > 0 ? std::min( charges_per_turn, remaining_limit ) :
+                                             charges_per_turn;
+                        const auto original = source_it.charges;
+                        source_it.attempt_split( charges, cb );
+                        transferred = original - source_it.charges;
+                        finished = source_it.charges == 0 || transferred == 0;
+                    }
+                    break;
             }
-            return false;
+            if( amount_index < act_ref.values.size() && act_ref.values[ amount_index ] > 0 ) {
+                act_ref.values[ amount_index ] = std::max( 0, act_ref.values[ amount_index ] - transferred );
+                finished = finished || act_ref.values[ amount_index ] == 0;
+            }
+            return finished;
         };
         bool finished = true;
         // 2. Transfer charges.
@@ -1819,7 +1853,7 @@ void activity_handlers::hotwire_finish( player_activity *act, player *p )
                                            act->values[1],
                                            p->bub_pos().z() ) ) ) {
         vehicle *const veh = &vp->vehicle();
-        const int mech_skill = act->values[2];
+        const auto mech_skill = act->values[2];
         if( mech_skill > rng( 1, 6 ) ) {
             //success
             veh->is_locked = false;
@@ -2167,7 +2201,6 @@ void activity_handlers::start_fire_finish( player_activity *act, player *p )
     }
     p->practice( skill_survival, act->index, 5 );
 
-    map &here = get_map();
     firestarter_actor::resolve_firestarter_use( *p, abs_to_bub( act->placement ) );
     act->set_to_null();
 }
@@ -2373,11 +2406,8 @@ void activity_handlers::hand_crank_do_turn( player_activity *act, player *p )
         p->mod_fatigue( fatigue_amount );
         p->mod_stamina( -fatigue_amount * 36 );
         if( hand_crank_item.ammo_capacity() > hand_crank_item.ammo_remaining() ) {
-            const auto current = hand_crank_item.ammo_remaining();
-            const auto capacity = hand_crank_item.ammo_capacity();
-            const auto next_charges = std::min( capacity, current + charge_amount );
-            hand_crank_item.ammo_set( ammo_type, next_charges );
-            if( next_charges >= capacity ) {
+            add_charges( hand_crank_item, { .qty = charge_amount, .fallback = ammo_type } );
+            if( hand_crank_item.ammo_remaining() >= hand_crank_item.ammo_capacity() ) {
                 act->moves_left = 0;
                 add_msg( m_info, _( fully_charged_message ) );
             }
@@ -2453,13 +2483,13 @@ void activity_handlers::start_engines_finish( player_activity *act, player *p )
         if( veh->is_engine_on( e ) ) {
             attempted++;
             if( !veh->is_engine_type( e, itype_muscle ) &&
-                !veh->is_engine_type( e, itype_animal ) ) {
+                !veh->is_engine_type( e, itype_animal ) && !veh->is_engine_type( e, itype_wind ) ) {
                 non_muscle_attempted++;
             }
             if( veh->start_engine( e ) ) {
                 started++;
                 if( !veh->is_engine_type( e, itype_muscle ) &&
-                    !veh->is_engine_type( e, itype_animal ) ) {
+                    !veh->is_engine_type( e, itype_animal ) && !veh->is_engine_type( e, itype_wind ) ) {
                     non_muscle_started++;
                 } else {
                     non_combustion_started++;
@@ -3075,9 +3105,9 @@ void activity_handlers::mend_item_finish( player_activity *act, player *p )
 
     const auto mend = [&]( item * target ) -> void {
         target->faults.erase( *f );
-        if( method->turns_into )
+        if( const auto left = method->fault_left_on( *target ) )
         {
-            target->faults.emplace( *method->turns_into );
+            target->faults.emplace( *left );
         }
         // also_mends removes not just the fault picked to be mended, but this as well.
         if( method->also_mends )
@@ -3407,6 +3437,23 @@ void activity_handlers::butcher_do_turn( player_activity *act, player *p )
 
 void activity_handlers::read_do_turn( player_activity *act, player *p )
 {
+    if( !act->targets.empty() && act->targets.front() &&
+        is_digital_file( *act->targets.front() ) ) {
+        const auto reader = digital_reader_for( *p, *act->targets.front() );
+        if( !reader ) {
+            p->add_msg_if_player( m_bad, _( "Your reader is no longer available.  You stop studying." ) );
+            act->set_to_null();
+            return;
+        }
+        const auto drain_interval_minutes = std::max<int64_t>( 1,
+                                            reader->get().get_var( "digital_read_charge_interval_minutes",
+                                                    int64_t{ 1 } ) );
+        const auto drain_interval = time_duration::from_minutes( drain_interval_minutes );
+        if( action_time_scale::once_every_this_tick( drain_interval ) ) {
+            auto &device = reader->get();
+            p->consume_charges( device, device.type->charges_to_use() );
+        }
+    }
     if( p->is_player() ) {
         if( !act->str_values.empty() && act->str_values[0] == "martial_art" && one_in( 3 ) ) {
             if( act->values.empty() ) {
@@ -3700,7 +3747,7 @@ void activity_handlers::operation_do_turn( player_activity *act, player *p )
 
             if( p->has_bionic( bid ) ) {
                 p->perform_uninstall( bid, act->values[difficulty_value], act->values[success_value],
-                                      units::from_joule( act->values[max_power_value] ), act->values[pl_skill_value] );
+                                      act->values[pl_skill_value] );
             } else {
                 debugmsg( _( "Tried to uninstall %s, but you don't have this bionic installed." ), bid.c_str() );
                 p->remove_effect( effect_under_op );
@@ -4018,7 +4065,7 @@ void activity_handlers::craft_do_turn( player_activity *act, player *p )
     // Current progress as a percent of base_total_moves to 2 decimal places
     const auto new_counter_f = current_progress / base_total_moves * 10'000'000.0;
     // This is to ensure we don't over count skill steps
-    const auto new_counter = std::min( static_cast<int>( std::round( new_counter_f ) ), 10'000'000 );
+    const auto new_counter = static_cast<int>( std::min( std::round( new_counter_f ), 10'000'000.0 ) );
     auto five_percent_steps = new_counter / 500'000 - old_counter / 500'000;
     craft->set_counter( new_counter );
 
@@ -4437,7 +4484,7 @@ void activity_handlers::train_pet_finish( player_activity *act, player *p )
 {
     auto mon = act->monsters[0].lock();
     if( mon && mon->type->pet_training &&
-        p->get_skill_level( skill_survival ) < mon->type->pet_training->min_skill ) {
+        p->get_skill_level( mon->type->pet_training->skill ) < mon->type->pet_training->min_skill ) {
         p->add_msg_if_player( m_bad,
                               _( "You lack the skill to train %s effectively." ),
                               act->str_values[0] );
@@ -4451,13 +4498,15 @@ void activity_handlers::train_pet_finish( player_activity *act, player *p )
     mon->remove_effect( effect_well_fed );
     mon->remove_effect( effect_ai_waiting );
     auto const bonded = p->getID() == mon->bonded_character_id;
-    auto skill_rating = 10 * p->get_skill_level( skill_survival );
+    const skill_id pet_skill = mon->type->pet_training ? mon->type->pet_training->skill :
+                               skill_survival;
+    auto skill_rating = 10 * p->get_skill_level( pet_skill );
     if( bonded ) { skill_rating *= 2; }
     if( skill_rating >= 100 || skill_rating >= rng( 0, 100 ) ) {
         if( mon && mon->type->pet_training ) {
             mon->training_level = std::min( mon->training_level + 1, mon->type->pet_training->max_level );
             for( const auto &lf : mon->type->pet_training->level_flags ) {
-                if( lf.level == mon->training_level ) {
+                if( lf.level <= mon->training_level ) {
                     for( const m_flag f : lf.flags ) {
                         mon->monster_flags.insert( f );
                     }
@@ -4470,7 +4519,7 @@ void activity_handlers::train_pet_finish( player_activity *act, player *p )
         }
     } else {
         p->add_msg_if_player( m_neutral,
-                              _( "Training your %s takes time, it seems they are making a bit of progress at least." ),
+                              _( "Training your %s takes time, but they haven't learned anything new yet." ),
                               act->str_values[0] );
     }
     act->set_to_null();
@@ -4666,15 +4715,8 @@ void activity_handlers::robot_control_finish( player_activity *act, player *p )
 
     p->add_msg_if_player( _( "You unleash your override attack on the %s." ), z->name() );
 
-    /** @EFFECT_INT increases chance of successful robot reprogramming, vs difficulty */
-    /** @EFFECT_COMPUTER increases chance of successful robot reprogramming, vs difficulty */
-    const int computer_skill = p->get_skill_level( skill_id( "computer" ) );
-    const float randomized_skill = rng( 2, p->int_cur ) + computer_skill;
-    float success = computer_skill - 3 * z->type->difficulty / randomized_skill;
-    if( z->has_flag( MF_RIDEABLE_MECH ) ) {
-        success = randomized_skill - rng( 1, 11 );
-    }
-    // rideable mechs are not hostile, they have no AI, they do not resist control as much.
+    const auto success = success_chance::robot_override( { .computer = p->get_skill_level( skill_computer ), .intelligence = p->int_cur },
+    { .difficulty = z->type->difficulty, .mech = z->has_flag( MF_RIDEABLE_MECH ) } );
     if( success >= 0 ) {
         p->add_msg_if_player( _( "You successfully override the %s's IFF protocols!" ),
                               z->name() );
@@ -4927,6 +4969,16 @@ void activity_handlers::spellcasting_finish( player_activity *act, player *p )
         if( !it.has_flag( flag_USE_PLAYER_ENERGY ) ) {
             p->consume_charges( it, it.type->charges_to_use() );
         }
+    }
+    const auto hook_results = cata::run_hooks(
+                                  "on_spell_cast",
+    [ & ]( sol::table & params ) {
+        params["char"] = p;
+        params["spell"] = spell_being_cast;
+        params["target_pos"] = cata::detail::lua_coords::to_lua( target );
+    } );
+    if( spell_being_cast.type->lua_callbacks ) {
+        spell_being_cast.type->lua_callbacks->call_on_cast( *p->as_character(), spell_being_cast, target );
     }
 }
 

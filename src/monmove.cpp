@@ -14,6 +14,7 @@
 #include "debug.h"
 #include "effect.h"
 #include "game.h"
+#include "game/monster_food_lure.h"
 #include "game_constants.h"
 #include "init.h"
 #include "int_id.h"
@@ -54,6 +55,7 @@
 #include "vehicle/vpart_position.h"
 
 #include <algorithm>
+#include <utility>
 #include <array>
 #include <cfloat>
 #include <cmath>
@@ -982,6 +984,30 @@ monster_plan_t monster::compute_plan( const monster::compute_plan_context &ctx )
         }
     }
 
+    {
+        ZoneScopedN( "cp_food_lure" );
+        const auto busy = has_effect( effect_dragging ) ||
+                          local_goal_kind == monster_plan_goal_kind::target_last_known ||
+                          ( target != nullptr && fleeing );
+        if( !busy && food_lure::seeks_food( *this ) ) {
+            auto local_tiles = food_lure::lure_snapshot{};
+            if( ctx.lure_tiles == nullptr ) {
+                local_tiles = food_lure::collect_lure_tiles_near( g->m, *this, goal );
+            }
+            const auto &tiles = ctx.lure_tiles != nullptr ? *ctx.lure_tiles : local_tiles;
+            const auto lure_goal = food_lure::pick_lure_goal( {
+                .mon = *this,
+                .tiles = tiles,
+                .current_goal = goal,
+                .full_search = food_lure::needs_full_search( *this, tiles, goal ),
+            } );
+            if( lure_goal ) {
+                local_goal = *lure_goal;
+                local_goal_kind = monster_plan_goal_kind::food;
+            }
+        }
+    }
+
     if( has_effect( effect_led_by_leash ) && local_friendly != 0 ) {
         if( target != nullptr && rl_dist( g->u.bub_pos(), target->bub_pos() ) < 2 &&
             target->attitude_to( g->u ) == Attitude::A_HOSTILE && !fleeing ) {
@@ -1022,6 +1048,7 @@ void monster::apply_plan( const monster_plan_t &plan )
         // set_goal(bub_pos()) preserves unset_dest() semantics.
         set_goal( plan.goal );
     }
+    heading_to_food = plan.goal_kind == monster_plan_goal_kind::food;
 
     // Apply stat changes.
     anger   = plan.anger;
@@ -1532,7 +1559,13 @@ void monster::execute_action( const monster_action_t &action )
     //     out into a separate action kind (with an early return) caused an infinite
     //     loop: if all call()s failed the cooldown was never reset, decide_action()
     //     saw cooldown==0 again next iteration, and moves were never consumed.
-    if( !pacified && !is_hallucination() &&
+    // The budget is consumed on read. use_special_attack() sets it, but monster::move() is the
+    // only place that clears it, and monsters without lua_ai reach execute_action() without
+    // going through move() at all -- see the use_direct_monster_move branch in game::monmove.
+    // Clearing here keeps the flag from latching and silently barring that monster from ever
+    // using a special attack again, whichever path reaches this block.
+    const auto budget_spent = std::exchange( special_attack_spent, false );
+    if( !pacified && !is_hallucination() && !budget_spent &&
         !type->special_attacks.empty() && !special_attacks.empty() ) {
         ZoneScopedN( "mon_execute_special_attacks" );
         auto spec_list = std::vector<const std::pair<const std::string, mtype_special_attack> *> {};
@@ -1545,6 +1578,10 @@ void monster::execute_action( const monster_action_t &action )
             }
         }
         auto sp_atk_used = false;
+        // The same guard use_special_attack() holds, so an on-hit or attitude callback that
+        // reaches back into Lua cannot fire a second attack from inside this one.
+        dispatching_special_attack = true;
+        const auto restore = on_out_of_scope( [this]() { dispatching_special_attack = false; } );
         while( !sp_atk_used && !spec_list.empty() ) {
             const auto spec_iter = spec_list.size() == 1 ? 0 :
                                    rng( 0, static_cast<int>( spec_list.size() ) - 1 );
@@ -1584,6 +1621,12 @@ void monster::execute_action( const monster_action_t &action )
     }
 
     if( moves < 0 ) {
+        return;
+    }
+
+    // Eating comes before move_effects so that a monster caught in a trap keeps eating.
+    if( food_lure::process_feeding( *this ) ) {
+        moves = 0;
         return;
     }
 
@@ -1853,6 +1896,8 @@ void monster::execute_action( const monster_action_t &action )
 // 4) Sound-based tracking
 void monster::move()
 {
+    // Each action gets one special attack, whether Lua or the stock scheduler spends it.
+    clear_special_attack_budget();
     const auto pre_lua_pos = bub_pos();
     const auto pre_lua_moves = moves;
     if( run_lua_monster_ai( *this ) ) {

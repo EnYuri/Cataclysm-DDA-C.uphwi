@@ -6,6 +6,7 @@ import { titleCase } from "https://deno.land/x/case@2.1.1/mod.ts"
 import { fmtLink } from "./fmt_commit.ts"
 import { type CommitInfo, parseCommit } from "./parse_commit.ts"
 import { type Commit, readCommits } from "./read_commits.ts"
+import { fetchPrIndex, groupRebaseMerges } from "./merged_prs.ts"
 import { paragraph } from "./paragraph.ts"
 
 const asSections = (group: Record<string, string>): string =>
@@ -13,10 +14,11 @@ const asSections = (group: Record<string, string>): string =>
     .map(([type, message]) => `### ${titleCase(type)}\n\n${message}`)
     .join("\n\n")
 
-const formatCommitList = (items: { commit: Commit; info: CommitInfo }[]): string =>
+const formatCommitList = (items: { commit: Commit; info: CommitInfo }[], repo?: string): string =>
   items
     .flatMap((x) =>
       fmtLink({
+        repo,
         subject: x.commit.subject,
         author: x.commit.author,
         coauthors: x.commit.coauthors,
@@ -26,7 +28,7 @@ const formatCommitList = (items: { commit: Commit; info: CommitInfo }[]): string
     .map(({ entry }) => entry)
     .join("\n")
 
-const commitsSection = (changelog: Commit[]) => {
+const commitsSection = (changelog: Commit[], repo?: string) => {
   const parsed = changelog
     .map((commit) => ({ commit, info: parseCommit(commit.subject) }))
     .filter((x): x is { commit: Commit; info: CommitInfo } => x.info !== null)
@@ -35,12 +37,12 @@ const commitsSection = (changelog: Commit[]) => {
   const regular = parsed.filter((x) => !x.info.breaking)
 
   const byTypes = Object.groupBy(regular, (x) => x.info.type)
-  const regularMessages = mapValues(byTypes, formatCommitList)
+  const regularMessages = mapValues(byTypes, (items) => formatCommitList(items!, repo))
 
   const messages: Record<string, string> = {}
 
   if (breaking.length > 0) {
-    messages["Breaking Changes"] = formatCommitList(breaking)
+    messages["Breaking Changes"] = formatCommitList(breaking, repo)
   }
 
   Object.assign(messages, regularMessages)
@@ -65,7 +67,7 @@ const changelogImage =
 
 const isoDate = (date: Date | string) => new Date(date).toISOString().split("T")[0]
 
-const redditTemplate = (commits: Commit[]) => {
+const redditTemplate = (commits: Commit[], repo?: string) => {
   const begin = minBy(commits, (x) => x.date)!.date
   const end = maxBy(commits, (x) => x.date)!.date
 
@@ -93,7 +95,7 @@ And to all others who contributed to making these updates possible!
 
 ## Changelog
 
-${commitsSection(commits)}
+${commitsSection(commits, repo)}
 
 ## Links
 
@@ -132,6 +134,7 @@ const main = new Command()
     { default: "today" },
   )
   .option("-r, --range <rev>", "Same as git log revision range (e.g., v0.1..HEAD)")
+  .option("--repo <repo:string>", "Look up merged PRs in this GitHub owner/repository")
   .option("-o, --output <file>", "Output file to save changelog to")
   .option("-q, --quiet", "Do not print the changelog to stdout")
   .option("-f, --format <format>", "Output format (reddit or default)", {
@@ -151,13 +154,18 @@ const main = new Command()
 
       For reddit format, switch to Markdown Editor when pasting the output into Reddit.
     `)
-  .action(async ({ since, until, range, output, quiet = false, format }) => {
+  .action(async ({ since, until, range, repo, output, quiet = false, format }) => {
     const log = quiet ? () => {} : console.log
 
-    const commits = await readCommits(range ? { range } : { since, until })
+    const raw = await readCommits(range ? { range } : { since, until })
+    const commits = repo
+      ? groupRebaseMerges({ commits: raw, ...await fetchPrIndex({ repo, commits: raw }) })
+      : raw
     log(`${commits.length} commits found`)
 
-    const changelog = format === "reddit" ? redditTemplate(commits) : commitsSection(commits)
+    const changelog = format === "reddit"
+      ? redditTemplate(commits, repo)
+      : commitsSection(commits, repo)
 
     log(changelog)
     if (output) await Deno.writeTextFile(output, changelog)

@@ -196,7 +196,7 @@ referenced overmap terrains (e.g. the `_north` version for all).
 | `id`              | Unique id.                                                                                                                                                                                  |
 | `name`            | Name for the location shown in game.                                                                                                                                                        |
 | `sym`             | Symbol used when drawing the location, like `"F"` (or you may use an ASCII value like `70`).                                                                                                |
-| `color`           | Color to draw the symbol in. See [COLOR.md](../graphics/COLOR).                                                                                                                             |
+| `color`           | Color to draw the symbol in. See [COLOR.md](../graphics/color.md).                                                                                                                          |
 | `looks_like`      | Id of another overmap terrain to be used for the graphical tile, if this doesn't have one.                                                                                                  |
 | `connect_group`   | Specify that this overmap terrain might be graphically connected to its neighbours, should a tileset wish to. It will connect to any other `overmap_terrain` with the same `connect_group`. |
 | `see_cost`        | Affects player vision on overmap. Higher values obstruct vision more.                                                                                                                       |
@@ -501,6 +501,22 @@ Once the mutable special placement is complete, a `local_road` connection will b
 north edge of this overmap (again, 'north' is a relative term, that will rotate as the overmap is
 rotated) in the same way as connections are built for fixed specials. 'Existing' connections are not
 supported for mutable specials.
+
+Placement rules can also declare point-based connections. The coordinates are relative to the
+rule's origin and rotate with the rule, including when it places a multi-tile chunk:
+
+```json
+{
+  "overmap": "where_road_connects",
+  "connections": [{ "point": [2, 0, 0], "connection": "local_road" }]
+}
+```
+
+The optional `from` point supplies an initial direction, as it does for fixed specials. Omitting
+`from` creates a disconnected connection: it can connect the specified point to an existing road
+from any direction, without requiring a connection to the placed overmap itself. If no existing
+connection can be reached, an undirected connection does not create a road stub. These rule-level
+connections can be used alongside directional connections on individual overmaps.
 
 #### Layout phases
 
@@ -811,7 +827,7 @@ subset of that for an overmap special, and consequently will not be repeated in 
 City buildings are not subject to the same quantity limitations as overmap specials, and in fact the
 occurrences attribute does not apply at all. Instead, the placement of city buildings is driven by
 the frequency assigned to the city building within the `region_settings`. Consult
-[REGION_SETTINGS.md](./REGION_SETTINGS) for more details.
+[REGION_SETTINGS.md](region_settings.md) for more details.
 
 ### Fields
 

@@ -1,4 +1,6 @@
 @echo off
+setlocal
+set "VCPKG_MAX_CONCURRENCY=2"
 rem Build Cataclysm-cuphwi (Release|x64) at Below Normal CPU priority.
 rem Start MSBuild BelowNormal; -lowPriority also lowers worker nodes and child tools.
 rem Extra args are passed through, e.g.: build-cuphwi.cmd -p:Configuration=Debug

@@ -36,6 +36,6 @@
     "desc": [ "주입된 줄기세포가 온몸의 상처를 빠르게 재생시키고 있습니다." ],
     "rating": "good",
     "show_in_info": true,
-    "max_duration": 1800
+    "max_duration": "1800 turns"
   }
 ]

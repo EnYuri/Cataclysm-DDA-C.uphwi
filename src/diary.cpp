@@ -1,18 +1,12 @@
 #include "diary.h"
 
-#include <string>
-#include <list>
-#include <iostream>
-#include <fstream>
-#include <algorithm>
-#include <string_view>
-#include <utility>
-
 #include "avatar.h"
 #include "bionics.h"
 #include "calendar.h"
 #include "cata_utility.h"
 #include "character_martial_arts.h"
+#include <filesystem>
+
 #include "filesystem.h"
 #include "fstream_utils.h"
 #include "game.h"
@@ -22,13 +16,21 @@
 #include "mtype.h"
 #include "mutation.h"
 #include "output.h"
+#include "overmap/overmap_ui.h"
 #include "path_info.h"
 #include "skill.h"
 #include "string_formatter.h"
 #include "type_id.h"
-#include "overmap_ui.h"
 #include "units.h"
 #include "world.h"
+
+#include <algorithm>
+#include <fstream>
+#include <iostream>
+#include <list>
+#include <string>
+#include <string_view>
+#include <utility>
 
 diary_page::diary_page() = default;
 
@@ -751,7 +753,7 @@ void diary::export_to_md( bool last_export )
                        ? PATH_INFO::memorialdir()
                        : ( g->get_active_world() ? g->get_active_world()->info->folder_path() : PATH_INFO::savedir() );
     path += "/" + owner + "s_diary.md";
-    myfile.open( path );
+    myfile.open( std::filesystem::u8path( path ) );
 
     for( int i = 0; i < static_cast<int>( pages.size() ); i++ ) {
         set_opened_page( i );

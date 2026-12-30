@@ -1,3 +1,4 @@
+#include "../overmap/overmapbuffer.h"
 #include "action.h"
 #include "activity_handlers.h"
 #include "avatar.h"
@@ -8,6 +9,7 @@
 #include "character_functions.h"
 #include "clzones.h"
 #include "color.h"
+#include "cultivated_harvest.h"
 #include "debug.h"
 #include "enums.h"
 #include "game.h"
@@ -27,7 +29,6 @@
 #include "monster.h"
 #include "mtype.h"
 #include "output.h"
-#include "overmapbuffer.h"
 #include "pickup.h"
 #include "player.h"
 #include "player_activity.h"
@@ -44,6 +45,7 @@
 #include "ui.h"
 #include "units_mass.h"
 #include "units_temperature.h"
+#include "utils/success_chance.h"
 #include "value_ptr.h"
 #include "veh_interact.h"
 #include "veh_type.h"
@@ -71,6 +73,7 @@ static const activity_id ACT_HOTWIRE_CAR("ACT_HOTWIRE_CAR");
 static const activity_id ACT_RELOAD("ACT_RELOAD");
 static const activity_id ACT_START_ENGINES("ACT_START_ENGINES");
 
+static const itype_id fuel_type_animal("animal");
 static const itype_id fuel_type_battery("battery");
 static const itype_id fuel_type_muscle("muscle");
 static const itype_id fuel_type_none("null");
@@ -155,8 +158,11 @@ void handbrake() {
     add_msg(_("You pull a handbrake."));
     veh->cruise_velocity = 0;
     bool is_on_rails = vehicle_movement::is_on_rails(here, *veh);
+    // Skid the vehicle above a random speed from 7 to 27 m/s. Velocity is in cm/s.
+    constexpr auto min_skid_velocity_cmps = 700;
+    constexpr auto max_skid_velocity_cmps = 2700;
     if (!is_on_rails && veh->last_turn != 0_degrees
-        && std::lround(static_cast<double>(rng(15, 60) * 100) * 0.44704) < std::abs(veh->velocity)) {
+        && rng(min_skid_velocity_cmps, max_skid_velocity_cmps) < std::abs(veh->velocity)) {
         veh->skidding = true;
         add_msg(m_warning, _("You lose control of %s."), veh->name);
         veh->turn(veh->last_turn > 0_degrees ? 60_degrees : -60_degrees);
@@ -559,7 +565,12 @@ auto vehicle::interact_vehicle_locked() -> bool {
     if (is_locked) {
         const inventory& crafting_inv = g->u.crafting_inventory();
         add_msg(_("You don't find any keys in the %s."), name);
-        if (crafting_inv.has_quality(quality_id("SCREW"))) {
+        if (!success_chance::hotwire_possible(
+                {.mechanics = g->u.get_skill_level(skill_mechanics),
+                 .alarm_on = is_alarm_on,
+                 .security = has_security_working()})) {
+            add_msg(_("You need some mechanics skill to hotwire the %s."), name);
+        } else if (crafting_inv.has_quality(quality_id("SCREW"))) {
             if (query_yn(_("You don't find any keys in the %s. Attempt to hotwire vehicle?"),
                          name)) {
                 ///\EFFECT_MECHANICS speeds up vehicle hotwiring
@@ -783,7 +794,9 @@ void vehicle::use_controls(const tripoint_bub_ms& pos) {
             actions.emplace_back([&] {
                 if (!confirm_stop_driving()) {
                     return;
-                } else if (engine_on && has_engine_type_not(fuel_type_muscle, true)) {
+                } else if (engine_on && has_engine_type_not(fuel_type_muscle, true)
+                           && has_engine_type_not(fuel_type_animal, true)
+                           && has_engine_type_not(fuel_type_wind, true)) {
                     add_msg(_("You turn the engine off and let go of the controls."));
                     sound_event se;
                     se.origin = pos;
@@ -823,7 +836,9 @@ void vehicle::use_controls(const tripoint_bub_ms& pos) {
                 refresh();
             });
 
-        } else if (has_engine_type_not(fuel_type_muscle, true)) {
+        } else if (has_engine_type_not(fuel_type_muscle, true)
+                   && has_engine_type_not(fuel_type_animal, true)
+                   && has_engine_type_not(fuel_type_wind, true)) {
             options.emplace_back(
                 engine_on ? _("Turn off the engine") : _("Turn on the engine"),
                 keybind("TOGGLE_ENGINE"));
@@ -1079,6 +1094,7 @@ auto vehicle::fold_up() -> bool {
     if (can_be_folded) {
         folding_veh_item->set_var("weight", to_milligram(total_mass()));
         folding_veh_item->set_var("volume", total_folded_volume() / units::legacy_volume_factor);
+        folding_veh_item->set_var("vehicle_id", type.str());
         // remove "folded" from name to allow for more flexibility with folded vehicle names. also
         // lowers first character
         folding_veh_item->set_var("name", to_lower_case(name));
@@ -1502,7 +1518,11 @@ void vehicle::transform_terrain() {
     for (const vpart_reference& vp : get_enabled_parts("TRANSFORM_TERRAIN")) {
         const tripoint_bub_ms start_pos = vp.pos();
         const transform_terrain_data& ttd = vp.info().transform_terrain;
-        bool prereq_fulfilled = ttd.diggable && g->m.ter(start_pos)->is_diggable();
+        const auto new_ter = ter_id(ttd.post_terrain);
+        // Treat terrain that already is the result (a plowed dirt mound) as done.
+        auto prereq_fulfilled =
+            (ttd.diggable && g->m.ter(start_pos)->is_diggable())
+            || (new_ter != t_null && g->m.ter(start_pos) == new_ter);
         for (const std::string& flag : ttd.pre_flags) {
             if (g->m.has_flag(flag, start_pos)) {
                 prereq_fulfilled = true;
@@ -1510,7 +1530,6 @@ void vehicle::transform_terrain() {
             }
         }
         if (prereq_fulfilled) {
-            const ter_id new_ter = ter_id(ttd.post_terrain);
             if (new_ter != t_null) { g->m.ter_set(start_pos, new_ter); }
             const furn_id new_furn = furn_id(ttd.post_furniture);
             if (new_furn != f_null) { g->m.furn_set(start_pos, new_furn); }
@@ -1554,14 +1573,12 @@ void vehicle::operate_reaper() {
             continue;
         }
         g->m.furn_set(reaper_pos, f_null);
-        // Secure the seed type before i_clear destroys the item.
-        const itype& seed_type = *(*seed)->type;
+        auto harvest = get_cultivated_harvest(
+            **seed,
+            {.plant_count = plant_produced, .seed_count = seed_produced, .byproducts = false});
         seed = map_stack::iterator(); // clear the seed iterator to prevent warnings
         g->m.i_clear(reaper_pos);
-        for (auto& i :
-             iexamine::get_harvest_items(seed_type, plant_produced, seed_produced, false)) {
-            g->m.add_item_or_charges(reaper_pos, std::move(i));
-        }
+        for (auto& i : harvest) { g->m.add_item_or_charges(reaper_pos, std::move(i)); }
         sound_event se;
         se.origin = reaper_pos;
         se.volume = rng(50, 80);

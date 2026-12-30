@@ -4,12 +4,13 @@
  * Measurement units (de-)serialization.
  */
 
+#include <charconv>
 #include <cstdint>
 
 #include "json.h"
 #include "units_def.h"
 
-template<typename T>
+template<typename T, bool allow_decimal = false>
 T read_from_json_string( JsonIn &jsin, const std::vector<std::pair<std::string, T>> &units )
 {
     const size_t pos = jsin.tell();
@@ -57,6 +58,17 @@ T read_from_json_string( JsonIn &jsin, const std::vector<std::pair<std::string, 
         }
         if( i >= s.size() || !isdigit( s[i] ) ) {
             error( "invalid quantity string: number expected" );
+        }
+        if constexpr( allow_decimal ) {
+            double value = 0;
+            const auto parsed = std::from_chars( s.data() + i, s.data() + s.size(), value,
+                                                 std::chars_format::fixed );
+            if( parsed.ec != std::errc{} ) {
+                error( "invalid quantity string: invalid decimal value" );
+            }
+            i = parsed.ptr - s.data();
+            result += units::multiply_any_unit( get_unit(), sign_value * value );
+            continue;
         }
         std::int64_t value = 0;
         for( ; i < s.size() && isdigit( s[i] ); ++i ) {

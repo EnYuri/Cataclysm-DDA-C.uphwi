@@ -1,5 +1,9 @@
 #include "mapdata.h"
 
+#if defined(CATA_SDL)
+#    include "compute/gpu_transparency.h"
+#endif
+
 #include "assign.h"
 #include "cached_options.h"
 #include "calendar.h"
@@ -484,8 +488,11 @@ auto null_terrain_t() -> ter_t {
 }
 
 template <typename C, typename F>
-void load_season_array(const JsonObject& jo, const std::string& key, C& container, F load_func) {
+void load_season_array(
+    const JsonObject& jo, const bool was_loaded, const std::string& key, C& container,
+    F load_func) {
     if (!jo.has_member(key)) {
+        if (was_loaded) { return; }
         // Throw 'member not found' error
         jo.get_member(key);
 
@@ -517,7 +524,7 @@ void map_data_common_t::load_symbol(const JsonObject& jo) {
     }
     jo.read("looks_like", looks_like);
 
-    load_season_array(jo, "symbol", symbol_, [&jo](const std::string& str) {
+    load_season_array(jo, was_loaded, "symbol", symbol_, [&jo](const std::string& str) {
         if (str == "LINE_XOXO") {
             return LINE_XOXO;
         } else if (str == "LINE_OXOX") {
@@ -533,13 +540,13 @@ void map_data_common_t::load_symbol(const JsonObject& jo) {
     if (has_color && has_bgcolor) {
         jo.throw_error("Found both color and bgcolor, only one of these is allowed.");
     } else if (has_color) {
-        load_season_array(jo, "color", color_, [](const std::string& str) {
+        load_season_array(jo, was_loaded, "color", color_, [](const std::string& str) {
             // has to use a lambda because of default params
             return color_from_string(str);
         });
     } else if (has_bgcolor) {
-        load_season_array(jo, "bgcolor", color_, bgcolor_from_string);
-    } else {
+        load_season_array(jo, was_loaded, "bgcolor", color_, bgcolor_from_string);
+    } else if (!was_loaded) {
         jo.throw_error(R"(Missing member: one of: "color", "bgcolor" must exist.)");
     }
 }
@@ -1171,17 +1178,74 @@ template <> auto enum_to_string<season_type>(season_type data) -> std::string {
 }
 } // namespace io
 
+namespace {
+
+/// Auto-forage classes of the examine actions that AUTO_FORAGING harvested
+/// before `forage_class` existed.
+auto default_forage_class(const iexamine_function examine) -> forage_class {
+    const auto combine = [](forage_class a, forage_class b) {
+        return static_cast<forage_class>(static_cast<uint8_t>(a) | static_cast<uint8_t>(b));
+    };
+    if (examine == &iexamine::shrub_marloss || examine == &iexamine::shrub_wildveggies) {
+        return forage_class::bushes;
+    }
+    if (examine == &iexamine::harvest_ter_nectar) {
+        return combine(forage_class::bushes, forage_class::trees);
+    }
+    if (examine == &iexamine::tree_marloss || examine == &iexamine::harvest_ter) {
+        return forage_class::trees;
+    }
+    if (examine == &iexamine::harvest_furn || examine == &iexamine::harvest_furn_nectar) {
+        return forage_class::flowers;
+    }
+    return forage_class::none;
+}
+
+} // namespace
+
 void map_data_common_t::load(const JsonObject& jo, const std::string& src) {
     const auto examine_action = jo.get_string("examine_action", "");
-    examine_action_id.clear();
-
+    // Keep the inherited Lua callback id unless this entry sets its own
+    // examine_action (copy-from keeps `examine`, so it must keep the id too).
     if (examine_action.rfind("lua:", 0) == 0) {
         examine_action_id = examine_action.substr(4);
         examine = iexamine_function_from_string("lua_examine");
     } else if (!examine_action.empty()) {
+        examine_action_id.clear();
         examine = iexamine_function_from_string(examine_action);
     } else if (!was_loaded) {
+        examine_action_id.clear();
         examine = iexamine_function_from_string("none");
+    }
+
+    if (jo.has_member("forage_class")) {
+        uint8_t forage_flags = 0;
+        const auto parse_forage_class = [&](const std::string& class_name) {
+            if (class_name == "bushes") {
+                forage_flags |= static_cast<uint8_t>(forage_class::bushes);
+            } else if (class_name == "trees") {
+                forage_flags |= static_cast<uint8_t>(forage_class::trees);
+            } else if (class_name == "flowers") {
+                forage_flags |= static_cast<uint8_t>(forage_class::flowers);
+            } else {
+                debugmsg("Invalid forage_class \"%s\"", class_name);
+            }
+        };
+        if (jo.has_array("forage_class")) {
+            for (const std::string& class_name : jo.get_tags("forage_class")) {
+                parse_forage_class(class_name);
+            }
+        } else {
+            parse_forage_class(jo.get_string("forage_class"));
+        }
+        forage_classes = static_cast<forage_class>(forage_flags);
+    } else if (!was_loaded || jo.has_member("examine_action")) {
+        // Without an explicit forage_class, eligibility follows the examine
+        // action: the legacy harvest actions keep their old auto-forage
+        // classes, so mods that predate forage_class keep working. An entry
+        // that replaces the inherited examine_action (copy-from or a mod
+        // override) gets the default of its own action, not the inherited one.
+        forage_classes = default_forage_class(examine);
     }
 
     if (jo.has_array("harvest_by_season")) {
@@ -1212,6 +1276,7 @@ void map_data_common_t::load(const JsonObject& jo, const std::string& src) {
     mandatory(jo, was_loaded, "description", description);
     optional(jo, was_loaded, "message", message);
     optional(jo, was_loaded, "prompt", prompt);
+    if (jo.has_member("flammable")) { flammable_override = jo.get_bool("flammable"); }
     assign(jo, "light_color", light_color, is_json_check_strict(src));
 
     assign(jo, "flags", flags);
@@ -1221,6 +1286,14 @@ void map_data_common_t::load(const JsonObject& jo, const std::string& src) {
     transparent = false;
 
     for (const std::string& flag : flags) { set_flag(flag); }
+
+    const auto has_legacy_flammability =
+        has_flag(TFLAG_FLAMMABLE) || has_flag(TFLAG_FLAMMABLE_ASH)
+        || has_flag(TFLAG_FLAMMABLE_HARD);
+    flammable = flammable_override.value_or(has_legacy_flammability);
+    flammable_ash = flammable && has_flag(TFLAG_FLAMMABLE_ASH);
+    flammable_hard = flammable && has_flag(TFLAG_FLAMMABLE_HARD);
+
     optional(jo, was_loaded, "curtain_transform", curtain_transform);
 }
 
@@ -1437,7 +1510,7 @@ void furn_t::load(const JsonObject& jo, const std::string& src) {
     optional(jo, was_loaded, "emissions", emissions);
     optional(jo, was_loaded, "provides_liquids", provides_liquids);
     optional(jo, was_loaded, "bonus_fire_warmth_feet", bonus_fire_warmth_feet, 300);
-    optional(jo, was_loaded, "keg_capacity", keg_capacity, legacy_volume_reader, 0_ml);
+    optional(jo, was_loaded, "keg_capacity", keg_capacity, volume_reader(), 0_ml);
     if (jo.has_member("fluid_grid")) {
         auto fluid_grid_obj = jo.get_object("fluid_grid");
         auto fluid_grid_entry = fluid_grid_data{};
@@ -1450,8 +1523,22 @@ void furn_t::load(const JsonObject& jo, const std::string& src) {
             fluid_grid_entry.role = *role;
             mandatory(fluid_grid_obj, was_loaded, "allow_input", fluid_grid_entry.allow_input);
             mandatory(fluid_grid_obj, was_loaded, "allow_output", fluid_grid_entry.allow_output);
-            mandatory(fluid_grid_obj, was_loaded, "allowed_liquids",
-                      fluid_grid_entry.allowed_liquids);
+            if (fluid_grid_obj.has_member("allowed_liquids")) {
+                const auto allowed_liquids = fluid_grid_obj.get_member("allowed_liquids");
+                if (allowed_liquids.test_string()) {
+                    if (allowed_liquids.get_string() != "universal") {
+                        allowed_liquids.throw_error(
+                            "allowed_liquids string value must be \"universal\"");
+                    }
+                    fluid_grid_entry.universal_liquids = true;
+                } else if (!allowed_liquids.read(fluid_grid_entry.allowed_liquids, true)) {
+                    allowed_liquids.throw_error(
+                        "allowed_liquids must be an array of item ids or \"universal\"");
+                }
+            } else if (!was_loaded) {
+                fluid_grid_obj.throw_error("missing mandatory member \"allowed_liquids\"");
+            }
+            optional(fluid_grid_obj, was_loaded, "autofill", fluid_grid_entry.autofill, false);
             optional(fluid_grid_obj, was_loaded, "use_keg_capacity",
                      fluid_grid_entry.use_keg_capacity, false);
             if (fluid_grid_obj.has_member("capacity")) {
@@ -1565,6 +1652,11 @@ void map_data_common_t::check() const {
             debugmsg("Harvest data defined without examine function for %s", name_.c_str());
         }
     }
+    if (forage_classes != forage_class::none && examine == iexamine::none) {
+        debugmsg(
+            "Forage class defined for %s, but its examine action is \"none\", so it can never be foraged",
+            name_.c_str());
+    }
 }
 
 void furn_t::check() const {
@@ -1593,8 +1685,12 @@ void furn_t::check() const {
     }
     if (fluid_grid) {
         const auto& fluid_grid_data = *fluid_grid;
-        if (fluid_grid_data.allowed_liquids.empty()) {
+        if (fluid_grid_data.allowed_liquids.empty() && !fluid_grid_data.universal_liquids) {
             debugmsg("furn %s has fluid grid but no allowed_liquids set", id.c_str());
+        }
+        if (fluid_grid_data.autofill && !fluid_grid_data.universal_liquids) {
+            debugmsg("furn %s has fluid grid autofill enabled without universal liquids",
+                     id.c_str());
         }
         const auto invalid_liquid =
             std::ranges::find_if(fluid_grid_data.allowed_liquids, [](const itype_id& liquid) {
@@ -1682,6 +1778,9 @@ void finalize_furn() {
         }
     }
     build_fluid_grid_variant_maps();
+#if defined(CATA_SDL)
+    cata_gpu::rebuild_transparency_luts();
+#endif
 }
 
 auto activity_byproduct::roll() const -> int { return count + rng(random_min, random_max); }

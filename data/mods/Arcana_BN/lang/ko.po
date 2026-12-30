@@ -35677,3 +35677,285 @@ msgstr "함정: 대지 용기"
 #: .\spells\spells_trap.json
 msgid "Trap: Air Canister"
 msgstr "함정: 공기 용기"
+
+#. ~ Profession (male Dragonblood Aspirant) description
+#: data/mods/Arcana_BN/chargen/professions.json
+msgctxt "prof_desc_male"
+msgid ""
+"You had been an apprentice within the Sanguine Order, in particular a sect "
+"that sought to research mastery over creatures from Beyond.  Your mentor and"
+" peers did not live to see this research bear fruit, leaving you to pursue "
+"what they left incomplete."
+msgstr ""
+"피의 결사의 견습생으로 지내던 당신은 저 너머의 생물들에 대한 이해를 추구하는 종파에 속해 있었습니다. 당신의 멘토와 동료들은 그 연구가"
+" 결실을 맺을 때까지 살아남지 못했으니, 이제 그들이 남긴 불완전한 길을 따를 차례입니다."
+
+#. ~ Profession (female Dragonblood Aspirant) description
+#: data/mods/Arcana_BN/chargen/professions.json
+msgctxt "prof_desc_female"
+msgid ""
+"You had been an apprentice within the Sanguine Order, in particular a sect "
+"that sought to research mastery over creatures from Beyond.  Your mentor and"
+" peers did not live to see this research bear fruit, leaving you to pursue "
+"what they left incomplete."
+msgstr ""
+"피의 결사의 견습생으로 지내던 당신은 저 너머의 생물들에 대한 이해를 추구하는 종파에 속해 있었습니다. 당신의 멘토와 동료들은 그 연구가"
+" 결실을 맺을 때까지 살아남지 못했으니, 이제 그들이 남긴 불완전한 길을 따를 차례입니다."
+
+#. ~ Description for lit candle pedestal
+#: data/mods/Arcana_BN/furniture_and_terrain/furniture.json
+msgid ""
+"A short stone pedestal with an ornate candle holder firmly mounted atop it."
+"  An eerie blue flame lingers where one would expect a candle to be mounted,"
+" giving off a soothing glow."
+msgstr ""
+"양초 고정대가 달려있는 짧은 돌 받침대입니다. 으스스한 푸른 불꽃이 양초가 있어야 할 자리에 부유한 채로 부드러운 빛을 발합니다."
+
+#. ~ Description for dimensional lens array platform
+#: data/mods/Arcana_BN/furniture_and_terrain/terrain.json
+msgid ""
+"A slightly-elevated panel overlooking the exotic machinery attached to it, "
+"with a ruined control panel hanging from the ceiling.  A faint glow "
+"permeates it, as though charged with otherworldly energy left bottled up and"
+" unreleased.  There might still be a way to activate it, whatever it does.  "
+"Or just take it apart and hopefully salvage the reason for coming here."
+msgstr ""
+"약간 위에 거치된 패널 아래에 이질적인 기계가 내려다보이고 있으며, 천장에는 엉망진창이 된 제어판이 매달려 있습니다. 내부에는 마치 병 "
+"속에 갇힌 것처럼 다른 세계의 에너지로 충전되어 아직 방출되지 않은 것처럼 보이는 희미한 빛이 스며들어 있습니다. 어쩌면 아직 작동시킬 "
+"방법이 남아 있을지도 모릅니다. 아니면 그냥 분해해서 이곳에 온 목적대로 처리할 수도 있습니다."
+
+#. ~ Description for {'str': 'Cleansing Flame reference notes', 'str_pl':
+#. 'sets of Cleansing Flame reference notes'}
+#: data/mods/Arcana_BN/items/books.json
+msgid ""
+"A carefully-gathered collection of papers outlining sacred rites and vital "
+"practices, mixing various religious practices attested to an order dedicated"
+" to protecting humanity from dangerous magic.  It details the studies of an "
+"experienced mage hunter.  It can be used instead of The Cleansing Flame for "
+"recipes that require the book as a reference tool."
+msgstr ""
+"위험한 마법으로부터 인류를 보호하기 위해 헌신하는 어느 결사에서 입증된 다양한 종교적 관습을 혼합하여 신성한 의식과 중요한 관습을 "
+"설명하고 있는 신중하게 수집된 문헌 모음으로, 숙련된 마녀 사냥꾼의 연구에 대해 자세히 설명되어 있습니다. 정화의 화염을 필요로 하는 "
+"제작법의 경우 이 메모로 대신할 수 있습니다."
+
+#. ~ Description for {'str': 'inscribed clay tablet'}
+#: data/mods/Arcana_BN/items/books.json
+msgid ""
+"A small clay tablet, inscribed with discourses on otherworldly matters in "
+"eccentric writing.  Much of it is near-illegible and pertains more to "
+"philosophy than any practical matters, but the right person might be able to"
+" glean something useful out of it."
+msgstr ""
+"작은 점토판입니다. 신비주의적인 서술로 이 세상의 것이 아닌 것들에 대한 담론이 새겨져 있으며, 그 중 대부분은 읽기 어렵고 현실적인 "
+"문제보다 철학적인 것에 가까워 보이지만 적절한 인물의 손에 주어질 경우 이것을 유용하게 사용할 수 있을 것입니다."
+
+#. ~ Description for {'str': 'air talisman'}
+#: data/mods/Arcana_BN/items/comestibles.json
+msgid ""
+"A crude paper talisman marked with strange patterns, anointed with a pure "
+"sacrifice.  Using it will heal any nearby ally, pet, or friendly creature "
+"near you, along with enhancing them temporarily.  Friendly NPCs and monsters"
+" alike will gain increased speed as well as immunities to various debuffs "
+"such as blindness, bleeding, or stunning; while friendly monsters/pets "
+"specifically will gain increased melee damage, accuracy, and dodge."
+msgstr ""
+"순수한 희생으로 기름부음받은 이상한 양식이 새겨진 조잡한 종이 부적입니다. 사용하면 근처에 있는 아군, 애완동물 및 아군 생물을 치유하고"
+" 일시적으로 강화합니다. 아군 NPC와 괴물 모두 속도가 증가하며, 실명, 출혈, 기절과 같은 다양한 부정적인 효과에 대한 면역을 "
+"부여합니다. 또한 아군 괴물/애완동물은 근접 피해, 명중, 회피가 증가하게 됩니다."
+
+#. ~ Description for {'str': 'divine scroll of command', 'str_pl': 'divine
+#. scrolls of command'}
+#: data/mods/Arcana_BN/items/comestibles.json
+msgid ""
+"This is a scroll, with odd writing and images of soldiers in formation on "
+"it, representing an otherworldly deity of order.  Using it will attempt to "
+"bind creatures to your will temporarily.  The sudden impact of projecting "
+"your mind outwards will painfully stun you, however."
+msgstr ""
+"이상한 글과 함께 땜납 배열이 찍혀진 두루마리로, 이 세상의 것이 아닌 질서의 신을 묘사하고 있습니다. 사용하면 일시적으로 다른 생물을 "
+"의지로 속박하려 시도합니다. 그러나 정신을 외부로 투사하는 데 따르는 갑작스러운 충격은 당신을 고통스럽게 만들 것입니다."
+
+#. ~ Description for {'str': 'Magic Seal (Ward Against Evil)', 'str_pl':
+#. 'Magic Seals (Ward Against Evil)'}
+#: data/mods/Arcana_BN/items/comestibles.json
+msgid ""
+"A small winged figurine, carved from a strange iridescent stone.  Activate it to focus your mind and create a magic sign, expending the item entirely.\n"
+"\"This spell will grant a blessing that protects against certain anomalous threats.\""
+msgstr ""
+"이상한 무지개빛 돌로 조각된 날개 달린 작은 조각상입니다. 활성화하면 정신을 집중해 마법 문양을 형성하며, 물품은 그 과정에서 소모됩니다.\n"
+"\"이 주문은 특정 변칙현상 위협으로부터 보호하는 축복을 부여합니다.\""
+
+#. ~ Description for {'str': 'acrid fragment'}
+#: data/mods/Arcana_BN/items/melee.json
+msgid ""
+"A discolored, leathery piece of hardened tissue broken off from an "
+"otherworldly monster, like a massive shed scale.  It might be useful, or it "
+"could be made into a trophy of some sort."
+msgstr ""
+"이 세상의 것이 아닌 괴물로부터 떼어낸 변색된 가죽 같은 단단한 조직 파편입니다. 유용하게 쓰일 수 있으며, 일종의 전리품으로 만들 수 "
+"있습니다."
+
+#: data/mods/Arcana_BN/items/ranged.json
+msgid ""
+"An ornate weapon resembling a clawed gauntlet, blades perpetually glowing "
+"red-hot.  Despite this, the weapon doesn't burn one's hand when grasped.  "
+"Firing it will smite your enemies and scour the land with wicked fire, to "
+"sate the god of blood."
+msgstr ""
+"발톱 달린 건틀렛과 유사한 화려한 무기로, 칼날이 끊임없이 빛나며 붉게 달아오르고 있습니다. 그럼에도 불구하고 이 무기를 들었을 때 손에"
+" 화상을 입지는 않으며, 발사 시 적들을 강타한 후 사악한 화염으로 대지를 휩쓸어 피의 신을 흡족하게 만들 것입니다."
+
+#. ~ Description for {'str': 'bolstered iridescent brooch'}
+#: data/mods/Arcana_BN/items/tool_armor.json
+msgid ""
+"A hand-crafted disc brooch made from a strange, unearthly material vaguely "
+"resembling mother-of-pearl.  Elemental magic has been woven into its "
+"structure, converting it into a primitive magic item.  Using it will reduce "
+"all incoming damage by 25%.  It will take a long time to recharge after each"
+" use, and activating it also fatigues the user.  It can hold up to 5 uses, "
+"each use takes 45 hours to charge."
+msgstr ""
+"모든 진주의 어머니라는 표현을 연상케 하는 이 세상의 것이 아닌 기이한 물질로 만들어진 수제 원반 브로치입니다. 구조 자체가 원소 "
+"마법으로 짜여져 원시적인 마법 물품으로 변환되었습니다. 사용하면 보호구 및 피해 저항이 두 배로 증가합니다. 매 사용 후 재충전에는 긴 "
+"시간이 걸리며 활성화 시 피로해집니다. 최대 5회까지 사용할 수 있으며, 1회 충전 시마다 45시간이 걸립니다."
+
+#. ~ Description for {'str': 'glyph of Pnakotus', 'str_pl': 'glyphs of
+#. Pnakotus'}
+#: data/mods/Arcana_BN/items/tools.json
+msgid ""
+"A strange silver emblem, engraved with a strange pattern resembling coral.  "
+"Using it will call forth a flying polyp, and bind it to your will.  "
+"Hopefully.  It is difficult to control."
+msgstr ""
+"산호를 연상케 하는 기이한 양식이 새겨진 기묘한 은 상징입니다. 사용하면 날아다니는 폴립을 불러내 당신의 의지 하에 속박합니다. "
+"아마도요. 통제가 어려워 보입니다."
+
+#. ~ Description for {'str': "shrike's misericorde"}
+#: data/mods/Arcana_BN/items/tools.json
+msgid ""
+"An ornate silver weapon featuring a thin blade and two flintlock barrels "
+"built into the guard.  Its strikes afflict victims with a deathly chill.  "
+"Activating it will transform it into a more compact form, allowing its user "
+"to load and fire it.  Its pistol form will impart a freezing effect on shots"
+" fired from it, including otherworldly damage that can bypass mundane armor,"
+" though robots and certain supernatural monsters will only suffer the "
+"bullet's normal damage."
+msgstr ""
+"두 개의 플린트락 총열과 얇은 칼날을 결합한 화려한 은으로 된 무기로, 공격 시 치명적인 한기를 안겨줍니다. 활성화하면 더 작은 형태로 "
+"변형되어 재장전 및 사격을 수행할 수 있으며, 권총 형태는 일반적인 보호구를 무시할 수 있는 이계의 피해를 비롯해 사격에 빙결 효과를 "
+"부여하지만, 로봇과 특정 이계 괴물은 일반적인 탄환 피해만을 받습니다."
+
+#. ~ Description for {'str': 'sliver of unreality', 'str_pl': 'slivers of
+#. unreality'}
+#: data/mods/Arcana_BN/items/tools.json
+msgid ""
+"A talisman of 16-pointed silver, twisted to ensnare a sharply-pointed piece "
+"of crystallized essence.  Focusing its energy like a lens, using it will rip"
+" open a gap in the Veil itself, before stabilizing it into a dimensional "
+"gateway.  Examining the gate will allow you to teleport to any other such "
+"gates you come across."
+msgstr ""
+"뾰족한 결정화된 정수 조각을 가두기 위해 꼬여진 16개의 은으로 만든 부적으로, 렌즈처럼 에너지를 집중시켜 장막 자체를 열어젖히고 포털을"
+" 생성합니다. 이제는 사라진 의식을 위해 설계된 균열은 이 세계에 속하지 않는 것들을 들여보내는 역할만을 수행합니다. 이러한 기능을 "
+"고안한 정신나간 목적이 무엇이건 간에 말입니다."
+
+#. ~ Description for {'str': 'moonstone fang'}
+#: data/mods/Arcana_BN/items/tools.json
+msgid ""
+"A short, curved spike made of a white opalescent gemstone, richly engraved "
+"with swirling serpentine imagery.  Wielding it grants a minor life-draining "
+"touch and potentially blinds attackers with magic, but it will sicken body "
+"and mind.  Activating it will additionally harden the body against cold, "
+"draining essence over time."
+msgstr ""
+"유백색 보석 원석으로 만들어진 구부러진 형상의 짧은 송곳니로, 소용돌이치는 뱀 모양이 빼곡하게 새겨져 있습니다. 휘두르면 접촉한 "
+"대상에게서 약간의 생명력을 흡수하며, 마법으로 공격자의 눈을 멀게 할 수 있지만, 사용자의 몸과 마음이 병들게 됩니다. 활성화하면 몸을 "
+"추위로부터 보호하지만, 지속적으로 정수를 소모합니다."
+
+#. ~ Description for {'str': 'essence surge generator'}
+#: data/mods/Arcana_BN/items/vehiclepart_items.json
+msgid ""
+"A compact device built using otherworldly mechanisms to convert different "
+"types of essence into electricity, yielding double the energy each essence "
+"holds if integrated into a vehicle.  Safe to use, but using magic essence "
+"might be prohibitively expensive for most purposes."
+msgstr ""
+"다양한 종류의 정수를 전기로 변환하는 이 세계의 것이 아닌 기술을 이용해 제작된 소형 장치로, 차량에 장착할 경우 각 정수가 보유한 "
+"에너지의 두 배만큼의 전력을 생산합니다. 안전하게 사용할 수 있지만, 마법의 정수를 사용하는 것은 대부분의 경우 엄청나게 많은 비용을 "
+"필요로 합니다."
+
+#. ~ Description for {'str': 'blood essence surge generator'}
+#: data/mods/Arcana_BN/items/vehiclepart_items.json
+msgid ""
+"A compact device built using otherworldly mechanisms to convert blood "
+"essence into electricity, providing a good source of power if integrated "
+"into a vehicle.  Safe to use despite its nature and unnaturally efficient, "
+"assuming one can afford the cost of obtaining essence from life force in "
+"such quantities."
+msgstr ""
+"다양한 종류의 정수를 전기로 변환하는 이 세계의 것이 아닌 기술을 이용해 제작된 소형 장치로, 차량에 장착할 경우 유용한 동력원으로 "
+"사용될 수 있습니다. 그 본질에도 불구하고 안전하게 사용할 수 있으며 부자연스러울 정도로 효율적입니다. 그 이전에 그만한 양의 정수를 "
+"얻는 데 필요한 생명력을 감당할 수 있다면 말이죠."
+
+#. ~ Description for {'str': 'Paragon of The Veil'}
+#: data/mods/Arcana_BN/mutations/mutations_paragon.json
+msgid ""
+"You have gazed deeper into The Beyond than anyone that still lives.  It has "
+"gazed back, and found greater purpose in you.  The living wind it calls its "
+"herald, and you its knight under oath.  You will be unable to mutate beyond "
+"your current state by mundane means, as this would tie you to intruders that"
+" must be cast out…"
+msgstr ""
+"당신은 아직 생존해 있는 그 누구보다도 저 너머를 깊이 들여다보았습니다. 그것은 뒤를 돌아보았고, 당신에게서 더 큰 목적을 발견했습니다."
+" 살아있는 바람은 그것을 전령이라 부르고, 당신은 그것을 이미 서약한 기사라 부릅니다. 당신은 평범한 수단을 통해서는 현재 이상으로 "
+"변이될 수 없습니다. 그럴 경우 반드시 쫓아내야만 하는 침입자들에게 당신이 속박될 수도 있기 때문입니다…"
+
+#. ~ Description for Sanguine Remnant
+#: data/mods/Arcana_BN/npcs/factions.json
+msgid ""
+"The broken leftovers of a bloodthirsty pseudo-cult, from before the "
+"cataclysm.  The remainder still pursue the studies that led them down their "
+"murderous path, gleaning what little they can from past failures."
+msgstr ""
+"대격변 이전에 존재했던 피에 굶주린 사이비 결사의 망가진 잔재입니다. 남은 이들은 여전히 그들을 살인의 길로 이끌었던 연구를 계속하고 "
+"있지만, 과거의 실패 이후로 그들이 할 수 있는 것은 거의 존재하지 않습니다."
+
+#. ~ Description for mission '{'str': 'Become A Paragon Of The Veil'}'
+#: data/mods/Arcana_BN/npcs/missiondef.json
+msgid ""
+"Continue to seek out portals or otherwise channel power through the restored"
+" ritual blade, until receiving a clear sign of He From Beyond The Veil's "
+"favor.  Excessive mutation, becoming too strongly tied to things from "
+"Beyond, might endanger this goal."
+msgstr ""
+"장막 너머의 그 분의 은총을 받을 때까지 계속해서 포털을 수색한 후 복원된 의식의 검을 통해 힘을 전달하세요. 과도한 돌연변이, 즉 저 "
+"너머의 존재와 너무 강하게 연결되면 이 임무를 달성하는 게 불가능해질 수 있습니다."
+
+#. ~ Description for mission '{'str': 'Retrieve Reconnaissance Case'}'
+#: data/mods/Arcana_BN/npcs/missiondef.json
+msgid ""
+"Find a laptop briefcase at the last known location of a Cleansing Flame "
+"scout, and bring it back for Nicholas to examine for useful information."
+msgstr ""
+"마지막으로 알려진 정화의 화염 정찰대가 있었던 위치에서 니콜라스가 유용한 정보를 조사할 수 있도록 노트북 서류 가방을 찾아 가져오세요."
+
+#. ~ Description for {'str': 'displacement surge motor'}
+#: data/mods/Arcana_BN/vehicleparts.json
+msgid ""
+"An exotic motor, converted into an endless source of kinetic energy with "
+"even more anomalous technology.  It serves as a motor that never drains "
+"power.  Still cannot be equipped with an alternator, but multiple can be "
+"installed without skill penalty or loss of power."
+msgstr ""
+"변칙 기술에 의해 운동 에너지를 무한히 방출하도록 개조된 기이한 모터입니다. 동력을 전혀 소모하지 않고도 모터 역할을 하지만, 기존 "
+"형태보다 출력이 약합니다. 여러 모터를 페널티 없이 설치할 수 있지만, 모터 발전기를 설치할 수는 없습니다."
+
+msgctxt "book title"
+msgid "The Cleansing Flame"
+msgid_plural "copies of The Cleansing Flame"
+msgstr[0] "정화의 화염"
+
+#. ~ Description for {'str': 'blood-stained note'}
+#: data/mods/Arcana_BN/items/books.json
+msgid "A scrap of paper marred by old, dried blood."
+msgstr "오래되어 말라붙은 피로 얼룩진 종이 쪼가리입니다."

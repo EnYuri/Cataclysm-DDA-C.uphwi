@@ -3,11 +3,95 @@
 #include "filesystem.h"
 #include "fstream_utils.h"
 #include "game.h"
+#include "mod_manager.h"
 #include "path_info.h"
 #include "string_formatter.h"
+#include "utils/json_files.h"
 #include "world.h"
 
 #include <sstream>
+
+TEST_CASE("stream copies distinguish an empty input from a failed read", "[filesystem][save]") {
+    std::ostringstream output;
+    std::istringstream empty;
+    copy_stream_contents(empty, output);
+    CHECK(output.str().empty());
+
+    const std::string data(65539, '\0');
+    std::istringstream binary(data);
+    copy_stream_contents(binary, output);
+    CHECK(output.str() == data);
+
+    class failing_buffer : public std::streambuf {
+        int_type underflow() override { throw std::ios_base::failure("read interrupted"); }
+    } buffer;
+    std::istream interrupted(&buffer);
+    CHECK_THROWS_AS(copy_stream_contents(interrupted, output), std::ios_base::failure);
+}
+
+TEST_CASE("failed character file writes preserve the last complete file", "[filesystem][save]") {
+    const auto dir = g->get_active_world()->info->folder_path() + "/file_rollback_" + get_pid_string();
+    REQUIRE_FALSE(dir_exist(dir));
+    REQUIRE(assure_dir_exist(dir));
+    const auto cleanup = on_out_of_scope([&]() { remove_tree(dir); });
+    const auto path = dir + "/character.sav";
+    REQUIRE(write_to_file(path, [](std::ostream& out) { out << "original"; }));
+    REQUIRE_FALSE(write_to_file(path, [](std::ostream& out) {
+        out << "partial";
+        throw std::runtime_error("serialization interrupted");
+    }, ""));
+    const auto check = [&](const std::string& expected) {
+        REQUIRE(read_from_file(path, [&](std::istream& in) {
+            std::string contents;
+            in >> contents;
+            CHECK(contents == expected);
+        }));
+    };
+    check("original");
+    REQUIRE(write_to_file(path, [&](std::ostream& outer) {
+        outer << "out";
+        REQUIRE(write_to_file(path, [](std::ostream& inner) { inner << "inner"; }));
+        check("inner");
+        outer << "er";
+    }));
+    check("outer");
+    const auto empty = dir + "/empty";
+    REQUIRE(create_file_exclusively(empty));
+    REQUIRE(copy_file(empty, path));
+    REQUIRE(read_from_file(path, [](std::istream& in) {
+        CHECK(in.peek() == std::char_traits<char>::eof());
+    }));
+    CHECK(get_files_from_path(".temp", dir, false, true).empty());
+}
+
+TEST_CASE("load_jsonc_modinfo", "[filesystem][json]") {
+    const auto dir = g->get_active_world()->info->folder_path() + "/jsonc_mod_" + get_pid_string();
+    REQUIRE(assure_dir_exist(dir));
+    const auto cleanup = on_out_of_scope([&dir]() { remove_tree(dir); });
+    REQUIRE(write_to_file(dir + "/modinfo.jsonc", [](std::ostream& out) {
+        out << R"([ /* comment */ { "type": "MOD_INFO", "id": "jsonc_test", "name": "JSONC",
+            "description": "Test", "category": "misc_additions" }, ] // tail)";
+    }));
+    const auto mods = mod_management::load_mods_from(dir);
+    REQUIRE(mods.size() == 1);
+    CHECK(mods.front().ident == mod_id("jsonc_test"));
+}
+
+/// The option, keybinding and color template loaders use get_json_files to find their files.
+/// The test writes a.json, sub/b.jsonc, c.json.bak and d.txt. It expects a.json and sub/b.jsonc
+/// only.
+TEST_CASE("lists_only_json_and_jsonc_files", "[filesystem][json]") {
+    const auto dir = g->get_active_world()->info->folder_path() + "/json_files_" + get_pid_string();
+    REQUIRE(assure_dir_exist(dir));
+    REQUIRE(assure_dir_exist(dir + "/sub"));
+    const auto cleanup = on_out_of_scope([&dir]() { remove_tree(dir); });
+    for (const auto* name : {"/a.json", "/sub/b.jsonc", "/c.json.bak", "/d.txt"}) {
+        REQUIRE(write_to_file(dir + name, [](std::ostream& out) { out << "{}"; }));
+    }
+    auto files = get_json_files(dir);
+    std::ranges::sort(files);
+    CHECK(files == std::vector<std::string>{dir + "/a.json", dir + "/sub/b.jsonc"});
+}
 
 static auto str_to_hex(const std::string& s) -> std::string {
     std::stringstream ss;
@@ -132,18 +216,15 @@ static void filesystem_test_group(
     REQUIRE(!remove_directory(dir1));
     REQUIRE(dir_exist(dir1));
 
-    // TODO: fix why this fails
-    // // Unless we use remove_tree
-    // REQUIRE( remove_tree( dir1 ) );
-    // REQUIRE( !dir_exist( dir1 ) );
+    CHECK(as_norm_dir(dir1 + "./") == dir1);
+    REQUIRE(remove_tree(dir1));
+    REQUIRE(!dir_exist(dir1));
 
     // Removing non-existent tree is not an error
     REQUIRE(remove_tree(dir1));
     REQUIRE(remove_tree(dir2));
 
-    // TODO: fix why this fails
-    // Clean up
-    // REQUIRE( remove_directory( base ) );
+    REQUIRE(remove_directory(base));
 }
 
 // HACK: Need to rework std::u8string

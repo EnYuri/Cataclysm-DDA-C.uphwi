@@ -7,6 +7,61 @@
   },
   "configurePresets": [
     {
+      "name": "osx-curses-dist",
+      "inherits": [
+        "osx-dist-base"
+      ],
+      "displayName": "macOS Distribution (Curses, Languages)",
+      "description": "For creating portable macOS distribution packages for Apple Silicon and Intel with curses.",
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64",
+        "CURSES": "ON",
+        "TILES": "OFF",
+        "SOUND": "OFF"
+      }
+    },
+    {
+      "name": "osx-tiles-dist",
+      "inherits": [
+        "osx-dist-base"
+      ],
+      "displayName": "macOS Distribution (Tiles, Sounds, Languages)",
+      "description": "For creating portable macOS distribution packages for Apple Silicon and Intel with tiles and sound.",
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64",
+        "CURSES": "OFF",
+        "TILES": "ON",
+        "SOUND": "ON"
+      }
+    },
+    {
+      "name": "ci",
+      "binaryDir": "${sourceDir}/build",
+      "displayName": "CI Build (Tiles, Curses, Sound)",
+      "description": "CI build configuration for tiles, curses and sound with Clang.",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_AR": "llvm-ar",
+        "CMAKE_RANLIB": "llvm-ranlib",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "TILES": "ON",
+        "CURSES": "ON",
+        "SOUND": "ON",
+        "LOCALIZE": "ON",
+        "LANGUAGES": "all",
+        "BACKTRACE": "ON",
+        "LIBBACKTRACE": "ON",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "JSON_FORMAT": "OFF",
+        "TESTS": "ON",
+        "LINKER": "mold"
+      }
+    },
+    {
       "name": "windows-tiles-sounds-x64-msvc",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "displayName": "Windows Tiles Sounds x64 MSVC",
@@ -363,6 +418,33 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "osx-curses-dist",
+      "configurePreset": "osx-curses-dist",
+      "targets": [
+        "dmgdist"
+      ],
+      "description": "Build a macOS universal curses DMG."
+    },
+    {
+      "name": "osx-tiles-dist",
+      "configurePreset": "osx-tiles-dist",
+      "targets": [
+        "dmgdist"
+      ],
+      "description": "Build a macOS universal tiles DMG."
+    },
+    {
+      "name": "ci",
+      "configurePreset": "ci",
+      "targets": [
+        "cataclysm-bn",
+        "cataclysm-bn-tiles",
+        "cata_test",
+        "cata_test-tiles"
+      ],
+      "description": "CI build for tiles, curses and sound."
+    },
     {
       "name": "windows-msvc-debug",
       "configurePreset": "windows-tiles-sounds-x64-msvc",

@@ -209,11 +209,12 @@ static std::vector<language_info> load_languages( const std::string &filepath )
 {
     std::vector<language_info> ret;
     try {
-        std::ifstream stream( filepath, std::ios_base::binary );
+        cata_ifstream stream;
+        stream.mode( cata_ios_mode::binary ).open( filepath );
         if( !stream.is_open() ) {
             throw std::runtime_error( string_format( "File '%s' not found", filepath ) );
         }
-        JsonIn json( stream );
+        JsonIn json( *stream );
         JsonArray arr = json.get_array();
         for( const JsonObject &obj : arr ) {
             language_info info;

@@ -1,16 +1,33 @@
 #include "../src/map/map.h"
 #include "activity_actor_definitions.h"
+#include "activity_handlers.h"
 #include "avatar.h"
 #include "calendar.h"
+#include "cata_utility.h"
 #include "catch/catch.hpp"
 #include "character.h"
+#include "character_turn.h"
 #include "coordinates.h"
+#include "enums.h"
 #include "game.h"
+#include "item.h"
 #include "itype.h"
 #include "iuse_actor.h"
+#include "map/field_type.h"
 #include "map_helpers.h"
 #include "player_activity.h"
 #include "player_helpers.h"
+#include "state_helpers.h"
+#include "trap.h"
+#include "type_id.h"
+#include "units_angle.h"
+#include "units_volume.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "weather/weather.h"
+
+#include <algorithm>
 
 static const activity_id ACT_NULL = activity_id::NULL_ID();
 static const activity_id ACT_BOLTCUTTING("ACT_BOLTCUTTING");
@@ -44,6 +61,112 @@ static const ter_str_id ter_test_t_boltcut1("test_t_boltcut1");
 static const ter_str_id ter_test_t_boltcut2("test_t_boltcut2");
 static const ter_str_id ter_test_t_hacksaw1("test_t_hacksaw1");
 static const ter_str_id ter_test_t_hacksaw2("test_t_hacksaw2");
+
+TEST_CASE(
+    "fill_liquid_from_infinite_water_respects_ground_pour_amount", "[activity][fluid_regression]") {
+    clear_all_state();
+    const auto cleanup = on_out_of_scope([]() { clear_all_state(); });
+    auto& here = get_map();
+    auto& you = get_avatar();
+    const auto source = tripoint_bub_ms(60, 60, 0);
+    const auto target = tripoint_bub_ms(62, 60, 0);
+    const auto water_field = field_type_id("fd_water");
+    g->place_player(tripoint_bub_ms(61, 60, 0));
+    here.ter_set(source, ter_str_id("t_water_sh"));
+    REQUIRE(here.water_from(source));
+    const auto charges_per_turn =
+        std::max(1, here.water_from(source)->charges_per_volume(units::from_liter(4.0F / 6.0F)));
+    const auto requested = charges_per_turn + 1;
+
+    auto activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    activity.values = {LST_INFINITE_MAP, 0, LTT_MAP, requested};
+    activity.coords = {bub_to_abs(source), bub_to_abs(target)};
+
+    activity_handlers::fill_liquid_do_turn(&activity, &you);
+    CHECK_FALSE(activity.is_null());
+    CHECK(activity.values[3] == 1);
+    CHECK(here.get_field(target, water_field) != nullptr);
+
+    activity_handlers::fill_liquid_do_turn(&activity, &you);
+    CHECK(activity.is_null());
+
+    here.remove_field(target, water_field);
+    auto zero_activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    zero_activity.values = {LST_INFINITE_MAP, 0, LTT_MAP, 0};
+    zero_activity.coords = {bub_to_abs(source), bub_to_abs(target)};
+    activity_handlers::fill_liquid_do_turn(&zero_activity, &you);
+    CHECK(zero_activity.is_null());
+    CHECK(here.get_field(target, water_field) == nullptr);
+
+    auto legacy_activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    legacy_activity.values = {LST_INFINITE_MAP, 0, LTT_MAP};
+    legacy_activity.coords = {bub_to_abs(source), bub_to_abs(target)};
+    activity_handlers::fill_liquid_do_turn(&legacy_activity, &you);
+    CHECK_FALSE(legacy_activity.is_null());
+    CHECK(here.get_field(target, water_field) != nullptr);
+}
+
+TEST_CASE(
+    "fill_liquid_from_vehicle_respects_ground_pour_amount_and_exhaustion",
+    "[activity][fluid_regression]") {
+    clear_all_state();
+    const auto cleanup = on_out_of_scope([]() { clear_all_state(); });
+    auto& here = get_map();
+    auto& you = get_avatar();
+    const auto source = tripoint_bub_ms(60, 60, 0);
+    const auto target = tripoint_bub_ms(62, 60, 0);
+    const auto water_field = field_type_id("fd_water");
+    g->place_player(tripoint_bub_ms(61, 60, 0));
+    auto* vehicle = here.add_vehicle(vproto_id("none"), source, 0_degrees, 0, 0);
+    REQUIRE(vehicle);
+    REQUIRE(vehicle->install_part(tripoint_mnt_veh::zero(), vpart_id("frame_vertical"), true) >= 0);
+    const auto tank_index =
+        vehicle->install_part(tripoint_mnt_veh::zero(), vpart_id("tank_small"), true);
+    REQUIRE(tank_index >= 0);
+    here.add_vehicle_to_cache(vehicle);
+    here.build_map_cache(source.z(), true);
+    const auto vehicle_source = vehicle->bub_part_location(0);
+    REQUIRE(here.veh_at(vehicle_source));
+    auto& tank = vehicle->part(tank_index);
+    const auto water = itype_id("water_clean");
+    REQUIRE(tank.ammo_set(water, 20) > 0);
+    const auto initial_charges = tank.ammo_remaining();
+    const auto charges_per_turn = std::
+        max(1, tank.get_base().contents.back().charges_per_volume(units::from_liter(4.0F / 6.0F)));
+    const auto requested = charges_per_turn + 1;
+
+    auto activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    activity.values = {LST_VEHICLE, tank_index, LTT_MAP, requested};
+    activity.coords = {bub_to_abs(vehicle_source), bub_to_abs(target)};
+    activity_handlers::fill_liquid_do_turn(&activity, &you);
+    CHECK_FALSE(activity.is_null());
+    CHECK(activity.values[3] == 1);
+    CHECK(tank.ammo_remaining() == initial_charges - charges_per_turn);
+    CHECK(here.get_field(target, water_field) != nullptr);
+
+    activity_handlers::fill_liquid_do_turn(&activity, &you);
+    CHECK(activity.is_null());
+    CHECK(tank.ammo_remaining() == initial_charges - requested);
+
+    here.remove_field(target, water_field);
+    auto zero_activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    zero_activity.values = {LST_VEHICLE, tank_index, LTT_MAP, 0};
+    zero_activity.coords = {bub_to_abs(vehicle_source), bub_to_abs(target)};
+    activity_handlers::fill_liquid_do_turn(&zero_activity, &you);
+    CHECK(zero_activity.is_null());
+    CHECK(tank.ammo_remaining() == initial_charges - requested);
+    CHECK(here.get_field(target, water_field) == nullptr);
+
+    REQUIRE(tank.ammo_set(water, 1) > 0);
+    auto exhausted_activity = player_activity(activity_id("ACT_FILL_LIQUID"));
+    exhausted_activity.values = {LST_VEHICLE, tank_index, LTT_MAP, 3};
+    exhausted_activity.coords = {bub_to_abs(vehicle_source), bub_to_abs(target)};
+    activity_handlers::fill_liquid_do_turn(&exhausted_activity, &you);
+    CHECK(exhausted_activity.is_null());
+    CHECK(exhausted_activity.values[3] == 2);
+    CHECK(tank.ammo_remaining() == 0);
+    CHECK(here.get_field(target, water_field) != nullptr);
+}
 
 TEST_CASE("boltcut", "[activity][boltcut]") {
     map& mp = get_map();
@@ -799,4 +922,47 @@ TEST_CASE("oxytorch", "[activity][oxytorch]") {
             }
         }
     }
+}
+
+namespace {
+
+/// Puts the avatar at noon on the north-west corner tile of a submap. Tiles west of it are on the
+/// next submap.
+auto put_avatar_on_submap_corner() -> tripoint_bub_ms {
+    clear_all_state();
+    calendar::turn = calendar::turn_zero + 12_hours;
+    get_weather().weather_id = weather_type_id("clear");
+    get_weather().clear_temp_cache();
+    const auto pos = tripoint_bub_ms(SEEX * 5, SEEY * 5, 0);
+    g->u.setpos(pos);
+    g->reset_light_level();
+    // Without this the avatar keeps the seen_cache of an earlier test and does not see these tiles.
+    g->m.invalidate_map_cache(pos.z());
+    g->m.build_map_cache(pos.z());
+    g->m.update_visibility_cache(pos.z());
+    return pos;
+}
+
+} // namespace
+
+TEST_CASE("try_fuel_fire_feeds_a_fire_on_the_next_submap", "[activity][fire]") {
+    // A firewood source with 3 planks 1 tile east feeds 1 plank to a 20 minute old fire 1 tile
+    // west.
+    const auto pos = put_avatar_on_submap_corner();
+    const auto plank = itype_id("2x4");
+    g->m.trap_set(pos + point_east, trap_str_id("tr_firewood_source").id());
+    for (auto i = 0; i < 3; ++i) { g->m.add_item(pos + point_east, item::spawn(plank)); }
+    REQUIRE(g->m.add_field(pos + point_west, fd_fire, 1, 20_minutes));
+    auto act = player_activity(activity_id("ACT_WAIT"));
+    try_fuel_fire(act, g->u);
+    CHECK(g->m.i_at(pos + point_east).size() == 2);
+    CHECK(g->m.i_at(pos + point_west).size() == 1);
+}
+
+TEST_CASE("search_surroundings_spots_a_trap_on_the_next_submap", "[activity][trap]") {
+    // tr_pit has visibility 0, so the 8 perception of the avatar spots it on every roll.
+    const auto trap_pos = put_avatar_on_submap_corner() + point(-2, 0);
+    g->m.trap_set(trap_pos, tr_pit);
+    character_funcs::search_surroundings(g->u);
+    CHECK(g->u.knows_trap(trap_pos));
 }

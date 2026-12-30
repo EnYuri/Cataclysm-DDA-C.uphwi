@@ -21,7 +21,7 @@ lang/extract_json_strings.py \
     -s "data/json/scores.json" \
     -s "data/json/traps.json" \
     -s "data/json/vehicleparts/" \
-    -s "data/raw/keybindings.json" \
+    -s "data/raw/keybindings/keybindings.json" \
     -s "data/mods/alt_map_key/overmap_terrain.json" \
     -s "data/mods/DeoxyMod/Deoxy_vehicle_parts.json" \
     -s "data/mods/More_Survival_Tools/start_locations.json" \

@@ -24,7 +24,10 @@
 #include "enum_conversions.h"
 #include "enums.h"
 #include "faction.h"
+#include <filesystem>
+
 #include "filesystem.h"
+#include "world.h"
 #include "game.h"
 #include "game_constants.h"
 #include "game_info.h"
@@ -54,13 +57,13 @@
 #include "mtype.h"
 #include "npc.h"
 #include "npc_class.h"
-#include "omdata.h"
 #include "options.h"
 #include "output.h"
-#include "overmap.h"
-#include "overmap_special.h"
-#include "overmap_ui.h"
-#include "overmapbuffer.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmap_special.h"
+#include "overmap/overmap_ui.h"
+#include "overmap/overmapbuffer.h"
 #include "path_info.h"
 #include "pimpl.h"
 #include "player.h"
@@ -931,8 +934,12 @@ void character_edit_menu( Character &c )
                     .title( _( "Rename save file (WARNING: this will duplicate the save):" ) )
                     .width( 85 )
                     .edit( buf );
-                    if( popup.confirmed() ) {
-                        get_avatar().set_save_id( buf );
+                    if( popup.confirmed() && buf != get_avatar().get_save_id() ) {
+                        if( g->get_active_world()->info->save_id_available( buf ) ) {
+                            get_avatar().set_save_id( buf );
+                        } else {
+                            ::popup( _( "Choose a nonempty save name that is not already in use." ) );
+                        }
                     }
                 }
                 break;
@@ -1812,17 +1819,16 @@ void debug()
             wind_speed_menu.addentry( 0, true, MENU_AUTOASSIGN, weather.wind_direction_override ?
                                       _( "Disable speed forcing" ) : _( "Keep normal wind speed" ) );
             int count = 1;
-            for( int speed = 0; speed <= 100; speed += 10 ) {
-                std::string speedstring = std::to_string( speed ) + " " + velocity_units( VU_WIND );
-                wind_speed_menu.addentry( count, true, MENU_AUTOASSIGN, speedstring );
+            for( auto speed = 0; speed <= 150; speed += 15 ) {
+                wind_speed_menu.addentry( count, true, MENU_AUTOASSIGN, string_format( "%.1f %s",
+                                          convert_velocity( 100 * speed, VU_WIND ), velocity_units( VU_WIND ) ) );
                 count += 1;
             }
             wind_speed_menu.query();
             if( wind_speed_menu.ret == 0 ) {
                 weather.windspeed_override = std::nullopt;
             } else if( wind_speed_menu.ret >= 0 && wind_speed_menu.ret < 12 ) {
-                int selected_wind_speed = ( wind_speed_menu.ret - 1 ) * 10;
-                weather.windspeed_override = selected_wind_speed;
+                weather.windspeed_override = units::from_kmh( ( wind_speed_menu.ret - 1 ) * 15 );
                 weather.set_nextweather( calendar::turn );
             }
         }
@@ -2295,7 +2301,7 @@ void debug()
                 break;
             }
             const vehicle &veh = v_part_pos->vehicle();
-            auto ss = std::ofstream( PATH_INFO::config_dir() + veh.name + ".json" );
+            auto ss = std::ofstream( std::filesystem::u8path( PATH_INFO::config_dir() + veh.name + ".json" ) );
             JsonOut json( ss, true );
             json.start_array();
             json_export::vehicle( json, veh );

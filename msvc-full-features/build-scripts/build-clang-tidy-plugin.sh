@@ -14,11 +14,12 @@ echo "Creating build files at $BUILD_PATH"
 export PATH=$HOME/.local/bin:$PATH
 
 cmake \
+  -S "$(dirname "$0")/.." \
   -B "$BUILD_PATH" \
   -G Ninja \
   -DBACKTRACE=ON \
-  -DCMAKE_C_COMPILER=/usr/bin/clang \
-  -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+  -DCMAKE_C_COMPILER="$(command -v clang)" \
+  -DCMAKE_CXX_COMPILER="$(command -v clang++)" \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache \
   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DLLVM_ROOT=$(llvm-config --prefix) \

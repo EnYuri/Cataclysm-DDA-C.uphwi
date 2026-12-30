@@ -578,7 +578,7 @@
     "phase": "liquid",
     "fun": -50,
     "flags": [ "IS_BLOOD" ],
-    "drop_action": { "type": "emit_actor", "emits": [ "emit_drop_blood" ], "scale_qty": true },
+    "spill_field": "fd_blood",
     "vitamins": [
       [ "meat_allergen", 1 ],
       [ "human_flesh_vitamin", 100 ],
@@ -610,7 +610,7 @@
     "phase": "liquid",
     "fun": -50,
     "flags": [ "IS_BLOOD", "NO_COOKING_BUFF" ],
-    "drop_action": { "type": "emit_actor", "emits": [ "emit_drop_blood" ], "scale_qty": true },
+    "spill_field": "fd_blood",
     "vitamins": [ [ "meat_allergen", 1 ], [ "vitA", 26 ], [ "vitC", 12 ], [ "calcium", 1 ], [ "iron", 4 ], [ "vitB", 6 ] ]
   },
   {
@@ -661,7 +661,7 @@
     "fun": -50,
     "extend": { "flags": [ "IS_BLOOD" ] },
     "delete": { "flags": [ "SMOKABLE" ] },
-    "drop_action": { "type": "emit_actor", "emits": [ "emit_drop_blood" ], "scale_qty": true }
+    "spill_field": "fd_blood"
   },
   {
     "type": "COMESTIBLE",
@@ -738,7 +738,7 @@
     "volume": "250 ml",
     "charges": 2,
     "stack_size": 4,
-    "flags": [ "UNRECOVERABLE", "NO_SALVAGE", "NO_COOKING_BUFF" ],
+    "flags": [ "UNRECOVERABLE", "NO_SALVAGE", "NO_COOKING_BUFF", "NUTRIENT_OVERRIDE" ],
     "vitamins": [ [ "meat_allergen", 1 ] ],
     "fun": -18
   },
@@ -825,7 +825,7 @@
     "fun": -50,
     "extend": { "flags": [ "IS_BLOOD" ] },
     "delete": { "flags": [ "SMOKABLE" ] },
-    "drop_action": { "type": "emit_actor", "emits": [ "emit_drop_blood" ], "scale_qty": true },
+    "spill_field": "fd_blood",
     "vitamins": [ [ "meat_allergen", 1 ] ]
   },
   {
@@ -939,7 +939,7 @@
     "charges": 2,
     "stack_size": 4,
     "fun": -18,
-    "flags": [ "UNSAFE_CONSUME" ],
+    "flags": [ "UNSAFE_CONSUME", "NUTRIENT_OVERRIDE" ],
     "vitamins": [ [ "meat_allergen", 1 ] ]
   },
   {

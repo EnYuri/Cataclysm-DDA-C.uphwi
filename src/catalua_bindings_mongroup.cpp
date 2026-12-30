@@ -23,6 +23,7 @@ auto cata::detail::reg_monster_groups( sol::state &lua ) -> void
         );
 
         SET_MEMB( name );
+        SET_MEMB( monster_group );
         SET_MEMB( frequency );
         SET_MEMB( cost_multiplier );
         SET_MEMB( pack_minimum );
@@ -44,7 +45,7 @@ auto cata::detail::reg_monster_groups( sol::state &lua ) -> void
             luna::no_constructor
         );
 
-        SET_MEMB( name );
+        luna::set_prop( ut, "name", []( const UT_CLASS & x ) -> mongroup_id { return x.id; } );
         SET_MEMB( defaultMonster );
         SET_MEMB( monsters );
         SET_MEMB( is_animal );

@@ -29,6 +29,8 @@ Cataclysm: Bright Nights에서 코드를 포맷하고 린트하는 방법을 설
 
 Top-level `src/*.cpp`와 `src/*.h` 파일은 [astyle](http://astyle.sourceforge.net/)을 사용합니다. 대부분의 다른 C++ 파일은 [clang-format](https://clang.llvm.org/docs/ClangFormat.html)을 사용합니다. `tools/clang-tidy-plugin/test/` 같은 포매터에 민감한 fixture는 변경하지 않습니다.
 
+루트 소스를 하위 디렉터리로 옮긴 뒤에는 저장소 루트에서 `just -f msvc-full-features/justfile fmt-return <경로>`와 `fmt-auto`를 같은 경로에 실행합니다. astyle용 `// *NOPAD*` 표식은 clang-format을 사용하는 파일에서 제거합니다.
+
 ```sh
 # 포매터 설치 (Ubuntu/Debian)
 sudo apt install astyle clang-format

@@ -13,6 +13,7 @@
 #include "cata_utility.h"
 #include "catalua.h"
 #include "catalua_impl.h"
+#include "character_value.h"
 #include "clothing_mod.h"
 #include "clzones.h"
 #include "construction.h"
@@ -61,6 +62,8 @@
 #include "mapgen/mapgen_color_palette.h"
 #include "martialarts.h"
 #include "material.h"
+#include "utils/json_files.h"
+#include "utils/memory_stream.h"
 #include "mission.h"
 #include "mod_manager.h"
 #include "monfaction.h"
@@ -71,14 +74,16 @@
 #include "mutation_data.h"
 #include "npc.h"
 #include "npc_class.h"
-#include "omdata.h"
+#include "options.h"
 #include "overlay_ordering.h"
-#include "overmap.h"
-#include "overmap_connection.h"
-#include "overmap_location.h"
-#include "overmap_special.h"
-#include "overmapbuffer.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmap_connection.h"
+#include "overmap/overmap_location.h"
+#include "overmap/overmap_special.h"
+#include "overmap/overmapbuffer.h"
 #include "panels.h"
+#include "perk.h"
 #include "profession.h"
 #include "recipe_dictionary.h"
 #include "recipe_groups.h"
@@ -103,6 +108,7 @@
 #include "vehicle/vehicle_palette.h"
 #include "vitamin.h"
 #include "weather/weather.h"
+#include "weather/weather_gen.h"
 #include "weather/weather_type.h"
 #include "world_type.h"
 #include "worldfactory.h"
@@ -114,19 +120,38 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <ranges>
 #include <set>
 #include <sstream> // for throwing errors
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #if defined(TILES)
 #  include "mod_tileset.h"
+#  include "tileset_loading.h"
 #endif
 
+namespace
+{
+
+/// Data files read since the last finalization. Finalization re-parses parts of them
+/// (deferred objects, mapgen), so keeping the streams lets it reuse both their contents
+/// and the JSON structure already scanned while loading.
+using loaded_files = std::unordered_map<std::string, shared_ptr_fast<memory_istream>>;
+
+auto loaded_data_files() -> loaded_files & // *NOPAD*
+{
+    static auto files = loaded_files{};
+    return files;
+}
+
+} // namespace
+
 struct DynamicDataLoader::cached_streams {
-    lru_cache<std::string, shared_ptr_fast<std::istringstream>> cache;
+    lru_cache<std::string, shared_ptr_fast<memory_istream>> cache;
 };
 
 DynamicDataLoader::DynamicDataLoader()
@@ -158,14 +183,25 @@ shared_ptr_fast<std::istream> DynamicDataLoader::get_cached_stream( const std::s
 {
     assert( !finalized && "Cannot open data file after finalization." );
     assert( stream_cache && "Stream cache is only available during finalization" );
-    shared_ptr_fast<std::istringstream> cached = stream_cache->cache.get( path, nullptr );
+    // Threads finalizing data in parallel each stick to their own files, so only
+    // files outside the registry need the lock.
+    if( const auto loaded = loaded_data_files().find( path ); loaded != loaded_data_files().end() ) {
+        // Only the registry holds it, so nobody else is reading from it.
+        if( loaded->second.use_count() == 1 ) {
+            return loaded->second;
+        }
+        return make_shared_fast<memory_istream>( loaded->second->contents() );
+    }
+    static auto cache_mutex = std::mutex{};
+    const auto lock = std::lock_guard( cache_mutex );
+    shared_ptr_fast<memory_istream> cached = stream_cache->cache.get( path, nullptr );
     // Create a new stream if the file is not opened yet, or if some code is still
     // using the previous stream (in such case, `cached` and `stream_cache` have
     // two references to the stream, hence the test for > 2).
     if( !cached ) {
-        cached = make_shared_fast<std::istringstream>( read_entire_file( path ) );
+        cached = make_shared_fast<memory_istream>( read_entire_file( path ) );
     } else if( cached.use_count() > 2 ) {
-        cached = make_shared_fast<std::istringstream>( cached->str() );
+        cached = make_shared_fast<memory_istream>( cached->contents() );
     }
     stream_cache->cache.insert( 8, path, cached );
     return cached;
@@ -265,11 +301,16 @@ void DynamicDataLoader::initialize()
     // Static Function Access
     add( "WORLD_OPTION", &load_world_option );
     add( "EXTERNAL_OPTION", &load_external_option );
+    add( "OPTION", &load_ignored_type );
+    add( "OPTION_GROUP", &load_ignored_type );
+    add( "OPTION_SPACE", &load_ignored_type );
     add( "json_flag", &json_flag::load_all );
     add( "mutation_flag", &json_trait_flag::load_all );
     add( "fault", &fault::load_fault );
     add( "field_type", &field_types::load );
     add( "weather_type", &weather_types::load );
+    add( "weather_pattern", &weather_patterns::load );
+    add( "base_weather", &base_weathers::load );
     add( "world_type", &world_types::load );
     add( "ammo_effect", &ammo_effects::load );
     add( "emit", &emit::load_emit );
@@ -287,7 +328,7 @@ void DynamicDataLoader::initialize()
     add( "mutation", &mutation_branch::load_trait );
     add( "furniture", &load_furniture );
     add( "terrain", &load_terrain );
-    add( "monstergroup", &MonsterGroupManager::LoadMonsterGroup );
+    add( "monstergroup", &MonsterGroup::load_monster_groups );
     add( "MONSTER_BLACKLIST", &MonsterGroupManager::LoadMonsterBlacklist );
     add( "MONSTER_WHITELIST", &MonsterGroupManager::LoadMonsterWhitelist );
     add( "speech", &load_speech );
@@ -301,6 +342,7 @@ void DynamicDataLoader::initialize()
     add( "enchantment_flag", &enchantment_flag::load_enchantment_flags );
     add( "enchantment_condition", &enchantment_condition::load_enchantment_conditions );
     add( "enchantment_vision", &enchantment_vision::load_enchantment_vision );
+    add( "character_value", &character_value::load_character_values );
     add( "hit_range", &Creature::load_hit_range );
     add( "scent_type", &scent_type::load_scent_type );
     add( "disease_type", &disease_type::load_disease_type );
@@ -416,7 +458,7 @@ void DynamicDataLoader::initialize()
     add( "technique", &load_technique );
     add( "weapon_category", &weapon_category::load_weapon_categories );
     add( "martial_art", &load_martial_art );
-    add( "effect_type", &load_effect_type );
+    add( "effect_type", &effect_type::load_effect_types );
     add( "oter_id_migration", &overmap::load_oter_id_migration );
     add( "overmap_terrain", &overmap_terrains::load );
     add( "construction_category", &construction_categories::load );
@@ -483,6 +525,8 @@ void DynamicDataLoader::initialize()
     add( "score", &score::load_score );
     add( "achievement", &achievement::load_achievement );
     add( "named_color", &RGBColor::load_named_color );
+    add( "perk", &perk::load_perks );
+    add( "vehicle_blacklist", &vehicle_prototype::load_vehicle_blacklist );
 #if defined(TILES)
     add( "mod_tileset", &load_mod_tileset );
 #else
@@ -510,8 +554,7 @@ void DynamicDataLoader::load_data_from_path( const std::string &path, const std:
             for( mod_id mod_info_id : mods ) {
                 std::string mod_interact_path = general_mod_interact_path + "/" + mod_info_id.str();
                 if( dir_exist( mod_interact_path ) ) {
-                    str_vec mod_compat_files = get_files_from_path( ".json", mod_interact_path, true, true );
-                    files.insert( files.end(), mod_compat_files.begin(), mod_compat_files.end() );
+                    std::ranges::copy( get_json_files( mod_interact_path ), std::back_inserter( files ) );
                 }
             }
         }
@@ -519,32 +562,23 @@ void DynamicDataLoader::load_data_from_path( const std::string &path, const std:
             return;
         }
     } else {
-        files = get_files_from_path_exclude( ".json", "mod_interactions", path, true, true );
+        files = get_files_from_path_exclude( ".json", "mod_interactions", path, true )
+                | std::views::filter( is_json_file ) | std::ranges::to<std::vector>();
     }
 
-    if( files.empty() ) {
-        std::ifstream tmp( path.c_str(), std::ios::in );
-        if( tmp ) {
-            // path is actually a file, don't checking the extension,
-            // assume we want to load this file anyway
-            files.push_back( path );
-        }
+    if( files.empty() && file_exist( path ) ) {
+        // A single explicitly supplied file may have any extension.
+        files.push_back( path );
     }
     // iterate over each file
     for( auto &files_i : files ) {
         const std::string &file = files_i;
-        // open the file as a stream
-        cata_ifstream infile = std::move( cata_ifstream().mode( cata_ios_mode::binary ).open( file ) );
-        // and stuff it into ram
-        std::istringstream iss(
-            std::string(
-                ( std::istreambuf_iterator<char>( *infile ) ),
-                std::istreambuf_iterator<char>()
-            )
-        );
+        // read the whole file into ram
+        auto stream = make_shared_fast<memory_istream>( read_entire_file( file ) );
+        loaded_data_files().insert_or_assign( file, stream );
         try {
             // parse it
-            JsonIn jsin( iss, file );
+            JsonIn jsin( *stream, file );
             load_all_from_json( jsin, src, ui, path, file );
         } catch( const JsonError &err ) {
             throw std::runtime_error( err.what() );
@@ -584,6 +618,8 @@ void DynamicDataLoader::load_all_from_json( JsonIn &jsin, const std::string &src
 void DynamicDataLoader::unload_data()
 {
     finalized = false;
+    loaded_data_files().clear();
+    get_options().external_overrides.clear();
 
     //Moved to the top as a temp hack until vehicles are made into game objects
     vehicle_prototype::reset();
@@ -599,6 +635,7 @@ void DynamicDataLoader::unload_data()
     bionic_data::reset();
     body_part_type::reset();
     charge_removal_blacklist::reset();
+    character_value::reset();
     clear_techniques_and_martial_arts();
     clothing_mods::reset();
     construction_categories::reset();
@@ -632,7 +669,7 @@ void DynamicDataLoader::unload_data()
     mission_type::reset();
     monfactions::reset();
     MonsterGenerator::generator().reset();
-    MonsterGroupManager::ClearMonsterGroups();
+    MonsterGroup::reset();
     morale_type_data::reset();
     mutation_branch::reset_all();
     mutation_category_trait::reset();
@@ -650,7 +687,7 @@ void DynamicDataLoader::unload_data()
     recipe_dictionary::reset();
     recipe_group::reset();
     requirement_data::reset();
-    reset_effect_types();
+    effect_type::reset();
     reset_furn_ter();
     reset_mapgens();
     reset_monster_adjustment();
@@ -682,10 +719,13 @@ void DynamicDataLoader::unload_data()
     vpart_info::reset();
     weapon_category::reset();
     weather_types::reset();
+    weather_patterns::reset();
+    base_weathers::reset();
     world_types::reset();
     zone_type::reset_zones();
     l10n_data::unload_mod_catalogues();
     RGBColor::unload_names();
+    perk::reset();
 #if defined(TILES)
     reset_mod_tileset();
 #endif
@@ -703,6 +743,7 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
 
     on_out_of_scope reset_stream_cache( [this]() {
         stream_cache.reset();
+        loaded_data_files().clear();
     } );
     stream_cache = std::make_unique<cached_streams>();
 
@@ -715,6 +756,8 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
             { _( "Body parts" ), &body_part_type::finalize_all },
             { _( "Bionics" ), &bionic_data::finalize_all },
             { _( "Weather types" ), &weather_types::finalize_all },
+            { _( "Weather patterns" ), &weather_patterns::finalize_all },
+            { _( "Base weather" ), &base_weathers::finalize_all },
             { _( "World types" ), &world_types::finalize_all },
             { _( "Field types" ), &field_types::finalize_all },
             { _( "Ammo effects" ), &ammo_effects::finalize_all },
@@ -732,6 +775,7 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
                 }
             },
             { _( "Vehicle parts" ), &vpart_info::finalize_all },
+            { _( "Vehicle Groupss" ), &VehicleGroup::finalize },
             { _( "Traps" ), &trap::finalize },
             { _( "Terrain" ), &set_ter_ids },
             { _( "Furniture" ), &finalize_furn },
@@ -743,7 +787,18 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
             { _( "Start locations" ), &start_locations::finalize_all },
             { _( "Zone manager" ), &zone_manager::reset_manager },
             { _( "Vehicle prototypes" ), &vehicle_prototype::finalize },
-            { _( "Mapgen weights" ), &calculate_mapgen_weights },
+            {
+                _( "Mapgen weights" ), []()
+                {
+#if defined(TILES)
+                    // Loading the tileset needs this thread, but none of the game data that
+                    // the worker threads are busy with, so it fills the wait for them.
+                    calculate_mapgen_weights( &tileset_loading::load_for_active_world );
+#else
+                    calculate_mapgen_weights();
+#endif
+                }
+            },
             { _( "Mapgen parameters" ), &overmap_specials::finalize_mapgen_parameters },
             {
                 _( "Monster types" ), []()
@@ -751,7 +806,7 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
                     MonsterGenerator::generator().finalize_mtypes();
                 }
             },
-            { _( "Monster groups" ), &MonsterGroupManager::FinalizeMonsterGroups },
+            { _( "Monster groups" ), &MonsterGroup::finalize_all },
             { _( "Monster factions" ), &monfactions::finalize },
             { _( "Factions" ), &npc_factions::finalize },
             { _( "Constructions" ), &constructions::finalize },
@@ -767,6 +822,8 @@ void DynamicDataLoader::finalize_loaded_data( loading_ui &ui )
             { _( "Achievements" ), &achievement::finalize },
             { _( "Localization" ), &l10n_data::load_mod_catalogues },
             { _( "Enchantments" ), &enchantment::finalize_all },
+            { _( "Perks" ), &perk::finalize_all },
+            { _( "Effects" ), &effect_type::finalize_all },
 #if defined(TILES)
             { _( "Tileset" ), &load_tileset },
 #endif
@@ -800,6 +857,8 @@ void DynamicDataLoader::check_consistency( loading_ui &ui )
             },
             { _( "Vitamins" ), &vitamin::check_consistency },
             { _( "Weather types" ), &weather_types::check_consistency },
+            { _( "Weather patterns" ), &weather_patterns::check_consistency },
+            { _( "Base weather" ), &base_weathers::check_consistency },
             { _( "World types" ), &world_types::check_consistency },
             { _( "Field types" ), &field_types::check_consistency },
             { _( "Ammo effects" ), &ammo_effects::check_consistency },
@@ -825,7 +884,7 @@ void DynamicDataLoader::check_consistency( loading_ui &ui )
                     MonsterGenerator::generator().check_monster_definitions();
                 }
             },
-            { _( "Monster groups" ), &MonsterGroupManager::check_group_definitions },
+            { _( "Monster groups" ), &MonsterGroup::check_consistency },
             { _( "Furniture and terrain" ), &check_furniture_and_terrain },
             { _( "Constructions" ), &constructions::check_consistency },
             { _( "Construction sequences" ), &constructions::check_consistency },
@@ -865,6 +924,7 @@ void DynamicDataLoader::check_consistency( loading_ui &ui )
             { _( "Enchantment Flags" ), &enchantment_flag::check_consistency },
             { _( "Enchantment Conditions" ), &enchantment_condition::check_consistency },
             { _( "Enchantment Vision" ), &enchantment_vision::check_consistency },
+            { _( "Character Value" ), &character_value::check_consistency },
             { _( "Transformations" ), &event_transformation::check_consistency },
             { _( "Statistics" ), &event_statistic::check_consistency },
             { _( "Scent types" ), &scent_type::check_scent_consistency },
@@ -873,6 +933,7 @@ void DynamicDataLoader::check_consistency( loading_ui &ui )
             { _( "Disease types" ), &disease_type::check_disease_consistency },
             { _( "Factions" ), &faction_template::check_consistency },
             { _( "Effects" ), &effect_type::check_consistency },
+            { _( "Perks" ), &perk::check_consistency },
         }
     };
 
@@ -916,6 +977,13 @@ static void load_and_finalize_packs( loading_ui &ui, const std::string &msg,
     }
 
     DynamicDataLoader &loader = DynamicDataLoader::get_instance();
+
+#if defined(TILES)
+    // The tileset loads last, but decoding its images can start now on idle threads.
+    tileset_loading::decode_images_ahead();
+    const auto discard_tileset_images = on_out_of_scope(
+                                            &tileset_loading::discard_images_decoded_ahead );
+#endif
 
     cata::lua_sidebar_widgets::clear_widgets();
     loader.lua = cata::make_wrapped_state();
@@ -1102,6 +1170,7 @@ auto init::check_mods_for_errors( loading_ui &ui, const std::vector<mod_id> &opt
     // mapgen functions do not outlive the active Lua state.
     on_out_of_scope clear_last_checked_data( [] { clear_loaded_data(); } );
 
+    bool load_failed = false;
     for( const mod_id &id : to_check ) {
         clear_loaded_data();
 
@@ -1127,9 +1196,8 @@ auto init::check_mods_for_errors( loading_ui &ui, const std::vector<mod_id> &opt
         try {
             load_and_finalize_packs( ui, _( "Checking mods" ), mods_list );
         } catch( const std::exception &err ) {
+            load_failed = true;
             std::cerr << "Error loading data: " << err.what() << '\n';
-        } catch( const JsonError &err ) {
-            debugmsg( "(json-error)\n%s", err.what() );
         }
 
         std::string world_name = world_generator->active_world->info->world_name;
@@ -1175,8 +1243,10 @@ auto init::check_mods_for_errors( loading_ui &ui, const std::vector<mod_id> &opt
         try {
             load_and_finalize_packs( ui, _( "Checking mods" ), combined_list );
         } catch( const JsonError &err ) {
+            load_failed = true;
             debugmsg( "(json-error)\n%s", err.what() );
         } catch( const std::exception &err ) {
+            load_failed = true;
             std::cerr << "Error loading data: " << err.what() << '\n';
         }
 
@@ -1186,7 +1256,7 @@ auto init::check_mods_for_errors( loading_ui &ui, const std::vector<mod_id> &opt
         get_primary_overmapbuffer().clear();
     }
 
-    return !debug_has_error_been_observed();
+    return !load_failed && !debug_has_error_been_observed();
 }
 
 void init::load_soundpack_files( const std::string &soundpack_path )

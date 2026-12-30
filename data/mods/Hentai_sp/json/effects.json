@@ -12,7 +12,7 @@
       [ "당신은 필사적으로 욕망을 참아내고 있다...", 5 ]
     ],
     "rating": "neutral",
-    "int_dur_factor": 1,
+    "int_dur_factor": "1 turn",
     "base_mods": { "stamina_min": [ -0.1 ], "stamina_tick": [ 6 ] },
     "scaling_mods": { "stamina_min": [ -0.1 ] }
   },
@@ -220,8 +220,8 @@
     "show_in_info": false,
     "rating": "bad",
     "max_intensity": 3,
-    "int_dur_factor": 1,
-    "max_duration": 3
+    "int_dur_factor": "1 turn",
+    "max_duration": "3 turns"
   },
   {
     "//": "이 아래는 몬스터 전용 보이면 버그임",
@@ -232,7 +232,7 @@
     "show_in_info": true,
     "max_intensity": 1,
     "rating": "neutral",
-    "max_duration": 1,
+    "max_duration": "1 turn",
     "base_mods": { "speed_mod": [ -50 ], "dex_mod": [ -100 ] }
   },
   {
@@ -257,6 +257,6 @@
     "show_in_info": false,
     "max_intensity": 1,
     "rating": "neutral",
-    "max_duration": 1
+    "max_duration": "1 turn"
   }
 ]

@@ -1,9 +1,11 @@
 #include "../src/map/map.h"
+#include "../src/overmap/overmapbuffer.h"
 #include "../src/vehicle/vehicle_part.h"
 #include "../src/vehicle/vpart_position.h"
 #include "action_time_scale.h"
 #include "avatar.h"
 #include "catch/catch.hpp"
+#include "cata_utility.h"
 #include "coordinates.h"
 #include "game.h"
 #include "game_constants.h"
@@ -13,9 +15,11 @@
 #include "map/utils/map_functions.h"
 #include "map_helpers.h"
 #include "monattack.h"
+#include "mongroup.h"
 #include "monster.h"
 #include "monster_action.h"
 #include "monster_hallucination.h"
+#include "mtype.h"
 #include "options.h"
 #include "options_helpers.h"
 #include "player.h"
@@ -37,6 +41,140 @@
 #include <vector>
 
 using move_statistics = statistics<int>;
+
+TEST_CASE("night monster groups spawn on both sides of midnight", "[monster][mongroup]") {
+    const auto restore_time = restore_on_out_of_scope(calendar::turn);
+    const auto day = calendar::start_of_cataclysm + 2_days;
+    const mongroup_id group("GROUP_TEST_NIGHT_MEMBER");
+    for (const auto time : {sunrise(day) - 1_hours, sunset(day) + 1_hours}) {
+        calendar::turn = time;
+        const auto result = MonsterGroupManager::GetResultFromGroup(group);
+        REQUIRE(result.size() == 1);
+        CHECK(result.front().name == mtype_id("mon_test_special_attack"));
+    }
+    calendar::turn = sunrise(day) + 1_hours;
+    CHECK(MonsterGroupManager::GetResultFromGroup(group).empty());
+}
+
+TEST_CASE("each default monster in a nested pack consumes spawn quantity", "[monster][mongroup]") {
+    const auto restore_time = restore_on_out_of_scope(calendar::turn);
+    calendar::turn = calendar::start_of_cataclysm + 1_days;
+    auto quantity = 10;
+    const auto pack = MonsterGroupManager::GetResultFromGroup(
+        mongroup_id("GROUP_TEST_NESTED_DEFAULT_PACK"), &quantity);
+    REQUIRE(pack.size() == 2);
+    for (const auto& result : pack) {
+        CHECK(result.name == mtype_id("mon_test_special_attack"));
+        CHECK(result.pack_size == 1);
+    }
+    CHECK(quantity == 8);
+}
+
+TEST_CASE("nested monster groups include explicit members from each subgroup occurrence",
+          "[monster][mongroup]") {
+    const auto group = mongroup_id("GROUP_TEST_REPEATED_SUBGROUP");
+    const auto member = mtype_id("mon_test_special_attack");
+    const auto members = MonsterGroupManager::GetMonstersFromGroup(group);
+    CHECK(MonsterGroupManager::IsMonsterInGroup(group, member));
+    CHECK(std::ranges::count(members, member) == 2);
+    CHECK_FALSE(std::ranges::contains(members, mtype_id::NULL_ID()));
+}
+
+TEST_CASE("reverse monster lookup returns the registered group id", "[monster][mongroup]") {
+    const auto member = mtype_id("mon_test_special_attack");
+    const auto groups = MonsterGroupManager::get_all_group_ids();
+    const auto first = std::ranges::find_if(groups, [&](const mongroup_id& group) {
+        return MonsterGroupManager::IsMonsterInGroup(group, member);
+    });
+    REQUIRE(first != groups.end());
+    CHECK(MonsterGroupManager::isValidMonsterGroup(*first));
+    CHECK(&MonsterGroupManager::Monster2Group(member) == &first->obj().id);
+}
+
+TEST_CASE("horde speed excludes entries outside the spawn roll", "[monster][mongroup]") {
+    auto horde = mongroup();
+    horde.type = mongroup_id("GROUP_TEST_LIMITED_FREQUENCY");
+    const auto expected = action_time_scale::scaled_overmap_horde_speed(
+        mtype_id("mon_test_special_attack")->speed);
+    CHECK(horde.avg_speed() == Approx(expected));
+}
+
+TEST_CASE("horde spawning spends each point of population once", "[monster][mongroup]") {
+    clear_all_state();
+    ACTIVE_OVERMAP_BUFFER.clear();
+    const auto cleanup = on_out_of_scope([] {
+        clear_all_state();
+        ACTIVE_OVERMAP_BUFFER.clear();
+    });
+    build_test_map(ter_id("t_grass"));
+    auto& here = get_map();
+    const auto where = map_local_to_abs(here, tripoint_bub_sm(1, 1, 0));
+    auto group = mongroup(mongroup_id("GROUP_TEST_DEFAULT_MEMBER"), where, 1, 4);
+    group.horde = true;
+    REQUIRE(ACTIVE_OVERMAP_BUFFER.create_horde(group) != nullptr);
+    here.spawn_monsters(true);
+    int spawned = 0;
+    for (const monster& mon : g->all_monsters()) {
+        if (mon.type->id == mtype_id("mon_test_special_attack")) { ++spawned; }
+    }
+    CHECK(spawned == 4);
+}
+
+TEST_CASE("a portal places the whole pack around its origin", "[monster][mongroup]") {
+    clear_all_state();
+    const auto cleanup = on_out_of_scope([] { clear_all_state(); });
+    const auto restore_time = restore_on_out_of_scope(calendar::turn);
+    calendar::turn = calendar::start_of_cataclysm + 1_days;
+    build_test_map(ter_id("t_grass"));
+    const auto origin = tripoint_bub_ms(20, 20, 0);
+    REQUIRE(g->place_monster_group_at(mongroup_id("GROUP_TEST_FIXED_PACK"), origin));
+    REQUIRE(g->critter_at(origin) != nullptr);
+    int count = 0;
+    for (const monster& mon : g->all_monsters()) {
+        if (mon.type->id == mtype_id("mon_test_special_attack")) {
+            CHECK(rl_dist(mon.bub_pos(), origin) <= 1);
+            ++count;
+        }
+    }
+    CHECK(count == 3);
+}
+
+TEST_CASE("specimen and horde sprite selection resolve nested monster groups", "[monster][mongroup]") {
+    const mongroup_id nested("GROUP_TEST_NESTED_DEFAULT_PACK");
+    const mtype_id expected("mon_test_special_attack");
+    for (const auto mode : {monster_group_selection::relative_weight,
+                            monster_group_selection::most_frequent}) {
+        CHECK(MonsterGroupManager::select_monster(nested, mode) == expected);
+        CHECK(MonsterGroupManager::select_monster(mongroup_id::NULL_ID(), mode).is_null());
+    }
+    const auto& repeated = mongroup_id("GROUP_TEST_REPEATED_SUBGROUP")->monsters;
+    REQUIRE(repeated.size() == 2);
+    REQUIRE(nested->monsters.size() == 1);
+    CHECK(repeated.front() == repeated.back());
+    CHECK_FALSE(repeated.front() == nested->monsters.front());
+}
+
+TEST_CASE("world loading filters blacklisted defaults and keeps permitted subgroups", "[monster][mongroup]") {
+    const auto& group = mongroup_id("GROUP_TEST_FILTERED_MEMBERS").obj();
+    CHECK(group.defaultMonster.is_null());
+    REQUIRE(group.monsters.size() == 1);
+    CHECK(group.monsters.front().monster_group == mongroup_id("GROUP_TEST_DEFAULT_MEMBER"));
+    CHECK_FALSE(group.IsMonsterInGroup(mtype_id("mon_test_group_blacklisted")));
+    CHECK(group.IsMonsterInGroup(mtype_id("mon_test_special_attack")));
+}
+
+TEST_CASE("inherited monster group weights track additions and deletions", "[monster][mongroup]") {
+    CHECK(mongroup_id("GROUP_TEST_WEIGHT_BASE")->freq_total == 1000);
+    CHECK(mongroup_id("GROUP_TEST_WEIGHT_EXTENDED")->freq_total == 1020);
+    CHECK(mongroup_id("GROUP_TEST_WEIGHT_DELETED")->freq_total == 20);
+    CHECK(mongroup_id("GROUP_TEST_WEIGHT_ADJUSTED")->freq_total == 1027);
+}
+
+TEST_CASE("a mod can rebase an existing monster group on an explicit parent", "[monster][mongroup]") {
+    const auto& group = mongroup_id("GROUP_TEST_REBASED").obj();
+    CHECK(group.defaultMonster == mtype_id("mon_test_special_attack"));
+    CHECK(group.monsters.empty());
+}
 
 namespace {
 
@@ -266,14 +404,14 @@ struct track {
     tripoint_bub_ms location;
 };
 
-static auto operator<<(std::ostream& os, track const& value) -> std::ostream& { // *NOPAD*
+static auto operator<<(std::ostream& os, track const& value) -> std::ostream& {
     os << value.participant << " l:" << value.location << " d:" << value.distance
        << " m:" << value.moves;
     return os;
 }
 
 static auto operator<<(std::ostream& os, const std::vector<track>& vec)
-    -> std::ostream& { // *NOPAD*
+    -> std::ostream& {
     for (auto& track_instance : vec) { os << track_instance << " "; }
     return os;
 }
@@ -751,4 +889,15 @@ TEST_CASE("zombie_technician_pull_uses_physical_clear_path", "[monster][z-level]
         CHECK_FALSE(mattack::pull_metal_weapon(&technician));
         CHECK(you.primary_weapon().typeId() == flaregun_id);
     }
+}
+
+/// Checks that monsters at the end of an evolution line do not upgrade.
+/// They copy an upgrade from the monster they evolve from, and `"upgrades": false` removes it.
+/// Without it, the hunter-killer zombie evolves into itself again and again.
+TEST_CASE("final_evolution_monsters_do_not_upgrade", "[monster]") {
+    const auto id =
+        GENERATE(as<std::string>{}, "mon_zombie_soldier_blackops_2", "mon_zombie_scientist_admin",
+                 "mon_zombie_vivisector", "mon_feral_soldier_rifle");
+    CAPTURE(id);
+    CHECK_FALSE(mtype_id(id).obj().upgrades);
 }

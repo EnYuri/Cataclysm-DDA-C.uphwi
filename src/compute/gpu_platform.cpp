@@ -1,6 +1,8 @@
 #if defined(CATA_SDL)
 #    include "gpu_platform.h"
 
+#    include "cata_utility.h"
+#    include "catacharset.h"
 #    include "debug.h"
 #    include "filesystem.h"
 #    include "gpu_lm.h"
@@ -16,7 +18,6 @@
 #    include <cstddef>
 #    include <cstdlib>
 #    include <filesystem>
-#    include <fstream>
 #    include <ranges>
 #    include <string>
 #    include <string_view>
@@ -55,7 +56,7 @@ auto env_is_set(char const* const name) -> bool {
 auto set_env_if_empty(char const* const name, std::string const& value) -> bool {
     if (env_is_set(name)) { return false; }
 #    if defined(_WIN32)
-    return _putenv_s(name, value.c_str()) == 0;
+    return _wputenv_s(utf8_to_wstr(name).c_str(), utf8_to_wstr(value).c_str()) == 0;
 #    else
     return setenv(name, value.c_str(), 0) == 0;
 #    endif
@@ -83,11 +84,34 @@ auto lavapipe_manifest_has_runtime(std::string const&) -> bool { return true; }
 
 auto path_for_vulkan_icd_env(std::string const& path) -> std::string {
     try {
-        return std::filesystem::absolute(std::filesystem::path{path}).lexically_normal().string();
+        const auto absolute = std::filesystem::absolute(std::filesystem::u8path(path));
+        // The Windows Vulkan loader resolves driver paths relative to a native manifest path.
+        const auto utf8 = absolute.lexically_normal().make_preferred().u8string();
+        return {utf8.begin(), utf8.end()};
     } catch (std::filesystem::filesystem_error const&) { return path; }
 }
 
 auto find_lavapipe_icd_manifest() -> std::string {
+#    if defined(_WIN32)
+#        if defined(_WIN64)
+    std::string const arch = "x64";
+    std::string const manifest = "lvp_icd.x86_64.json";
+#        else
+    std::string const arch = "x86";
+    std::string const manifest = "lvp_icd.x86.json";
+#        endif
+    std::vector<std::string> candidates;
+    for (auto const& root : {std::string(PATH_INFO::base_path()), std::string{}}) {
+        candidates.push_back(root + "mesa/" + arch + "/" + manifest);
+        candidates.push_back(root + "build-data/mesa/" + arch + "/" + manifest);
+        for (auto const* dir : {"mesa/", "", "vulkan/icd.d/", "share/vulkan/icd.d/", "data/vulkan/icd.d/"}) {
+            candidates.push_back(root + dir + manifest);
+            candidates.push_back(root + dir + "lvp_icd.json");
+        }
+    }
+    candidates.push_back(PATH_INFO::datadir() + "vulkan/icd.d/" + manifest);
+    candidates.push_back(PATH_INFO::datadir() + "vulkan/icd.d/lvp_icd.json");
+#    else
     auto const candidates = std::vector<std::string>{
         PATH_INFO::base_path() + "mesa/x64/lvp_icd.x86_64.json",
         PATH_INFO::base_path() + "build-data/mesa/x64/lvp_icd.x86_64.json",
@@ -111,18 +135,6 @@ auto find_lavapipe_icd_manifest() -> std::string {
         "vulkan/icd.d/lvp_icd.json",
         "data/vulkan/icd.d/lvp_icd.x86_64.json",
         "data/vulkan/icd.d/lvp_icd.json",
-#    if defined(_WIN32)
-        PATH_INFO::base_path() + "lvp_icd.x86.json",
-        PATH_INFO::base_path() + "mesa/x86/lvp_icd.x86.json",
-        PATH_INFO::base_path() + "build-data/mesa/x86/lvp_icd.x86.json",
-        PATH_INFO::base_path() + "mesa/lvp_icd.x86.json",
-        PATH_INFO::base_path() + "vulkan/icd.d/lvp_icd.x86.json",
-        "lvp_icd.x86.json",
-        "mesa/x86/lvp_icd.x86.json",
-        "build-data/mesa/x86/lvp_icd.x86.json",
-        "mesa/lvp_icd.x86.json",
-        "vulkan/icd.d/lvp_icd.x86.json",
-#    else
         "/usr/share/vulkan/icd.d/lvp_icd.json",
         "/usr/local/share/vulkan/icd.d/lvp_icd.json",
         "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
@@ -131,8 +143,8 @@ auto find_lavapipe_icd_manifest() -> std::string {
         "/usr/local/share/vulkan/icd.d/lvp_icd.aarch64.json",
         "/usr/share/vulkan/icd.d/lvp_icd.i686.json",
         "/usr/local/share/vulkan/icd.d/lvp_icd.i686.json",
-#    endif
     };
+#    endif
 
     for (auto const& path : candidates) {
         if (file_exist(path) && lavapipe_manifest_has_runtime(path)) { return path; }
@@ -140,12 +152,12 @@ auto find_lavapipe_icd_manifest() -> std::string {
     return {};
 }
 
-auto pin_lavapipe_icd_for_software_mode() -> void {
+auto pin_lavapipe_icd_for_software_mode() -> std::vector<char const*> {
     if (env_is_set("VK_DRIVER_FILES") || env_is_set("VK_ICD_FILENAMES")) {
         DebugLog(DL::Info, DC::Main)
             << "SDL_GPU: software mode using existing Vulkan ICD "
                "environment override";
-        return;
+        return {};
     }
 
     auto const icd_manifest = find_lavapipe_icd_manifest();
@@ -153,13 +165,15 @@ auto pin_lavapipe_icd_for_software_mode() -> void {
         DebugLog(DL::Warn, DC::Main)
             << "SDL_GPU: software mode requested, but no Lavapipe ICD "
                "manifest was found";
-        return;
+        return {};
     }
 
     auto const env_icd_manifest = path_for_vulkan_icd_env(icd_manifest);
-    auto const driver_files_set = set_env_if_empty("VK_DRIVER_FILES", env_icd_manifest);
-    auto const icd_filenames_set = set_env_if_empty("VK_ICD_FILENAMES", env_icd_manifest);
-    if (driver_files_set || icd_filenames_set) {
+    std::vector<char const*> pinned;
+    for (auto const* name : {"VK_DRIVER_FILES", "VK_ICD_FILENAMES"}) {
+        if (set_env_if_empty(name, env_icd_manifest)) { pinned.push_back(name); }
+    }
+    if (!pinned.empty()) {
         DebugLog(DL::Info, DC::Main)
             << "SDL_GPU: software mode pinned Vulkan ICD manifest: " << env_icd_manifest;
     } else {
@@ -167,6 +181,7 @@ auto pin_lavapipe_icd_for_software_mode() -> void {
             << "SDL_GPU: failed to pin Lavapipe ICD manifest for software mode: "
             << env_icd_manifest;
     }
+    return pinned;
 }
 
 auto get_gpu_device_info(SDL_GPUDevice* const device) -> gpu_device_info {
@@ -421,16 +436,6 @@ auto shader_formats_to_string(SDL_GPUShaderFormat const formats) -> std::string 
     return result.empty() ? std::string{"(none)"} : result;
 }
 
-auto read_file_bytes(std::string const& path) -> std::vector<std::byte> {
-    auto ifs = std::ifstream(path, std::ios::binary | std::ios::ate);
-    if (!ifs) { return {}; }
-    auto const size = static_cast<std::size_t>(ifs.tellg());
-    ifs.seekg(0);
-    std::vector<std::byte> buf(size);
-    ifs.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(size));
-    return buf;
-}
-
 // Select the preferred shader format and corresponding file extension for the device.
 // Priority: DXIL (D3D12/Windows) > SPIRV (Vulkan) > MSL (Metal).
 auto select_shader_format(SDL_GPUShaderFormat const formats)
@@ -445,7 +450,7 @@ auto probe_shader(
     SDL_GPUDevice* const device, SDL_GPUShaderFormat const fmt, std::string_view const ext)
     -> void {
     auto const path = PATH_INFO::shaders() + "test_compute" + std::string{ext};
-    auto const blob = read_file_bytes(path);
+    auto const blob = read_entire_file(path);
     if (blob.empty()) {
         DebugLog(DL::Info, DC::Main)
             << "SDL_GPU: shader blob not found: " << path
@@ -505,7 +510,17 @@ auto init() -> void {
 
     auto const require_software_device =
         accel == compute_accel::gpu_software || backend_str == "software";
-    if (require_software_device) { pin_lavapipe_icd_for_software_mode(); }
+    auto const pinned = require_software_device ? pin_lavapipe_icd_for_software_mode()
+                        : std::vector<char const*>{};
+    on_out_of_scope restore_vulkan_environment([&pinned]() {
+        for (auto const* name : pinned) {
+#    if defined(_WIN32)
+            _wputenv_s(utf8_to_wstr(name).c_str(), L"");
+#    else
+            unsetenv(name);
+#    endif
+        }
+    });
 
     if (!backend_str.empty()) {
         DebugLog(DL::Info, DC::Main) << "SDL_GPU: backend override: " << backend_str;

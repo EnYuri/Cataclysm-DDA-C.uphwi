@@ -223,8 +223,8 @@ auto points_in_range(const mapgen_constructor& m) -> point_range<point_omt_ms>;
 auto random_point(
     const point_range<point_omt_ms>& range,
     const std::function<bool(const point_omt_ms&)>& predicate)
-    -> std::optional<point_omt_ms>; // *NOPAD*
+    -> std::optional<point_omt_ms>;
 auto random_point(
     const mapgen_constructor& m,
     const std::function<bool(const point_omt_ms&)>& predicate)
-    -> std::optional<point_omt_ms>; // *NOPAD*
+    -> std::optional<point_omt_ms>;

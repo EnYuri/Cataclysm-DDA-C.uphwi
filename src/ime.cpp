@@ -1,6 +1,6 @@
 #include "ime.h"
 
-#ifdef __ANDROID__
+#if defined( __ANDROID__ ) && defined( TILES )
 #include "options.h"
 #include "sdltiles.h"
 #endif
@@ -114,7 +114,7 @@ static bool ime_enabled()
 
 void enable_ime()
 {
-#if defined( __ANDROID__ )
+#if defined( __ANDROID__ ) && defined( TILES )
     if( get_option<bool>( "ANDROID_AUTO_KEYBOARD" ) ) {
         SDL_StartTextInput( get_sdl_window().get() );
     }

@@ -19,6 +19,7 @@
 #include <vector>
 #if defined(_WIN32)
 #   include "platform_win.h"
+#   include "win_utf8_args.h"
 #else
 #   include <csignal>
 #endif
@@ -29,6 +30,7 @@
 #include "cursesdef.h"
 #include "debug.h"
 #include "filesystem.h"
+#include "filesystem_path.h"
 #include "game.h"
 #include "game_ui.h"
 #include "init.h"
@@ -56,15 +58,12 @@
 class ui_adaptor;
 
 #if defined(CATA_SDL)
-#   if !defined(SDL_MAIN_HANDLED)
-#       define SDL_MAIN_HANDLED
-#   endif
 #   include <SDL3/SDL.h>
 #   include "compute/gpu_platform.h"
 #   include "platform/sdl_video.h"
 #endif
 #if defined(TILES)
-#   if defined(USE_WINMAIN) && !defined(SDL_MAIN_HANDLED)
+#   if (defined(CATA_SDL) || defined(USE_WINMAIN)) && !defined(SDL_MAIN_HANDLED)
 #       define SDL_MAIN_HANDLED
 #   endif
 #   include <SDL3/SDL_main.h>
@@ -277,13 +276,27 @@ extern "C" void __cdecl _assert( const char *expr, const char *file, unsigned in
 int APIENTRY WinMain( HINSTANCE /* hInstance */, HINSTANCE /* hPrevInstance */,
                       LPSTR /* lpCmdLine */, int /* nCmdShow */ )
 {
-    int argc = __argc;
-    char **argv = __argv;
+    int argc;
+    char **argv;
 #elif defined(__ANDROID__)
 extern "C" int SDL_main( int argc, char **argv ) {
 #else
 int main( int argc, char *argv[] )
 {
+#endif
+#if defined(_WIN32)
+    // The narrow CRT arguments lose characters outside the system code page.
+    auto utf8_args = windows_utf8_arguments();
+    if( utf8_args.empty() ) {
+        return 1;
+    }
+    std::vector<char *> arg_ptrs;
+    argc = static_cast<int>( utf8_args.size() );
+    for( auto &arg : utf8_args ) {
+        arg_ptrs.push_back( arg.data() );
+    }
+    arg_ptrs.push_back( nullptr );
+    argv = arg_ptrs.data();
 #endif
     init_crash_handlers();
     int seed = time( nullptr );
@@ -532,8 +545,8 @@ int main( int argc, char *argv[] )
                             return -1;
                         }
                         test_mode = true;
-                        lua_doc_output_path = params[0];
-                        return 0;
+                        lua_doc_output_path = std::filesystem::u8path( params[0] );
+                        return 1;
                     }
                 },
                 {
@@ -546,8 +559,8 @@ int main( int argc, char *argv[] )
                             return -1;
                         }
                         test_mode = true;
-                        lua_types_output_path = params[0];
-                        return 0;
+                        lua_types_output_path = std::filesystem::u8path( params[0] );
+                        return 1;
                     }
                 },
                 {
@@ -751,7 +764,7 @@ int main( int argc, char *argv[] )
 
     preload_config::load();
 
-    std::string current_path = std::filesystem::current_path().string();
+    std::string current_path = generic_utf8_path( std::filesystem::current_path() );
 
     if( !dir_exist( PATH_INFO::datadir() ) ) {
         std::string msg = string_format(
@@ -930,8 +943,8 @@ int main( int argc, char *argv[] )
 
     if( !lua_doc_output_path.empty() || !lua_types_output_path.empty() ) {
         init_colors();
-        const auto doc_script = std::filesystem::path{PATH_INFO::datadir()} / "raw" / "generate_docs.lua";
-        const auto types_script = std::filesystem::path{PATH_INFO::datadir()} / "raw" /
+        const auto doc_script = std::filesystem::u8path( PATH_INFO::datadir() ) / "raw" / "generate_docs.lua";
+        const auto types_script = std::filesystem::u8path( PATH_INFO::datadir() ) / "raw" /
                                   "generate_types.lua";
 
         if( !lua_doc_output_path.empty() ) {

@@ -16,6 +16,10 @@ fmt-json *FILES:
 fmt-return *PATHS:
     msvc-full-features/build-scripts/format-trailing-return.sh {{PATHS}}
 
+# Use `auto` for declarations whose type the initializer already names.
+fmt-auto *PATHS:
+    TIDY_CHECK=modernize-use-auto msvc-full-features/build-scripts/format-trailing-return.sh {{PATHS}}
+
 fmt-docs:
     msvc-full-features/build-scripts/fmt.sh docs
 
@@ -30,7 +34,33 @@ lint-json:
 lint-dialogue:
     msvc-full-features/tools/dialogue_validator.py data/json/npcs/* data/json/npcs/*/* data/json/npcs/*/*/*
 
+check-test-ids:
+    deno run --config msvc-full-features/deno.jsonc --allow-read --allow-run=git msvc-full-features/scripts/check_test_data_ids.ts
+
 hooks-setup:
     prek install
+
+# Download and launch a PR tiles build: just playtest [--os OS] <PR URL>.
+[positional-arguments]
+playtest *args:
+    deno run --allow-read --allow-write --allow-run --allow-env scripts/playtest.ts "$@"
+
+# Turn an asciinema recording into a PR capture: just term-capture render|frames|encode ...
+[positional-arguments, no-cd]
+term-capture *args:
+    uv run {{ quote(justfile_directory() / "scripts/term_capture.py") }} "$@"
+
+# Download the latest .po files from Transifex (needs `tx` and TX_TOKEN): just pull-po [LANG,...].
+pull-po *LANGS:
+    #!/usr/bin/env bash
+    for attempt in 1 2 3; do
+        tx pull --force {{ if LANGS == '' { '--all' } else { '--languages ' + replace(LANGS, ' ', ',') } }} && exit 0
+        if [[ $attempt != 3 ]]; then sleep 60; fi
+    done
+    exit 1
+
+# Download missing images for local packaging.
+loading-screens:
+    python msvc-full-features/build-scripts/fetch-loading-screens.py
 
 check: lint

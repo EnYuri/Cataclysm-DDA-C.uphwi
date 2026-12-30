@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include "json.h"
 #include "options.h"
@@ -11,7 +13,7 @@
 
 class avatar;
 class sqlite_map_db;
-class sqlite3;
+struct sqlite3;
 
 class save_t
 {
@@ -75,6 +77,9 @@ struct WORLDINFO {
         void COPY_WORLD( const WORLDINFO *world_to_copy );
 
         bool save_exists( const save_t &name ) const;
+        bool save_id_available( const std::string &id ) const;
+        std::string player_save_filename( const save_t &name ) const;
+        void discover_player_saves();
         void add_save( const save_t &name );
 
         bool save( bool is_conversion = false ) const;
@@ -102,7 +107,9 @@ class world
          */
         /**@{*/
         void start_save_tx();
-        int64_t commit_save_tx();
+        int64_t commit_save_tx( const std::string &pending_player = {} );
+        auto rollback_save_tx() -> void;
+        auto is_save_tx_active() const -> bool { return save_tx_start_ts != 0; }
         void release_player_db();
         /**@}*/
 
@@ -194,25 +201,31 @@ class world
                              bool optional = true ) const;
         bool read_from_file_json( const std::string &path, file_read_json_fn reader,
                                   bool optional = true ) const;
+        auto has_dimension_data( const std::string &dim_id ) -> bool;
+        auto delete_dimension_data( const std::string &dim_id ) -> bool;
 
         /**
          * Convert (copy) the save data from the old format to the new format.
          * This should only be called from `worldfactory`.
          */
-        void convert_from_v1( const std::unique_ptr<WORLDINFO> &old_world );
+        void convert_from_v1( const WORLDINFO &source );
 
     private:
         /** If non-zero, indicates we're in the middle of a save event */
-        int64_t save_tx_start_ts = 0;
+        std::atomic<int64_t> save_tx_start_ts{ 0 };
 
         std::string overmap_terrain_filename( const point_abs_om &p ) const;
         std::string overmap_player_filename( const point_abs_om &p ) const;
         std::string get_player_path() const;
+        auto get_player_paths() const -> std::vector<std::string>;
 
         std::unique_ptr<sqlite_map_db> map_db;
 
         sqlite3 *save_db = nullptr;
+        // Hold through the operation on the connection, including callbacks that read player data.
+        std::recursive_mutex player_db_mutex;
         std::string last_save_id = "";
+        void sync_player_db();
         sqlite3 *get_player_db();
 };
 

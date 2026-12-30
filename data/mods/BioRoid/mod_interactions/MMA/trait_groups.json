@@ -1,0 +1,9 @@
+[
+  {
+    "type": "trait_group",
+    "id": "BIOROID_trait_group_DRUNKEN",
+    "subtype": "distribution",
+    "//": "cuphwi: DRUNKEN lives in MMA on BN; appended only when MMA is active",
+    "traits": [ { "collection": [ { "trait": "DRUNKEN", "prob": 50 }, { "trait": "TOLERANCE", "prob": 50 } ] } ]
+  }
+]

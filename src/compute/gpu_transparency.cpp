@@ -3,6 +3,7 @@
 
 #    include "coordinates.h"
 #    include "debug.h"
+#    include "filesystem.h"
 #    include "gpu_platform.h"
 #    include "map/field.h"
 #    include "map/map.h"
@@ -17,7 +18,6 @@
 #    include <array>
 #    include <cmath>
 #    include <cstring>
-#    include <fstream>
 #    include <ranges>
 #    include <string>
 #    include <string_view>
@@ -26,16 +26,6 @@
 namespace cata_gpu {
 
 namespace {
-
-auto read_blob(std::string const& path) -> std::vector<std::byte> {
-    auto ifs = std::ifstream(path, std::ios::binary | std::ios::ate);
-    if (!ifs) { return {}; }
-    auto const size = static_cast<std::size_t>(ifs.tellg());
-    ifs.seekg(0);
-    std::vector<std::byte> buf(size);
-    ifs.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(size));
-    return buf;
-}
 
 auto preferred_shader_format(SDL_GPUShaderFormat const fmts) -> SDL_GPUShaderFormat {
     if (fmts & SDL_GPU_SHADERFORMAT_DXIL) { return SDL_GPU_SHADERFORMAT_DXIL; }
@@ -96,6 +86,7 @@ struct ensure_transfer_params {
 };
 
 auto s_resources = transparency_resource_cache{};
+transparency_luts loaded_transparency_luts;
 
 auto mix_signature(std::size_t& seed, std::size_t const value) -> void {
     seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
@@ -221,7 +212,7 @@ auto ensure_pipeline(SDL_GPUDevice* const device) -> SDL_GPUComputePipeline* {
     }
 
     auto const path = PATH_INFO::shaders() + "transparency_compute" + std::string{ext};
-    auto const blob = read_blob(path);
+    auto const blob = read_entire_file(path);
     if (blob.empty()) {
         DebugLog(DL::Error, DC::Main)
             << "SDL_GPU: transparency shader blob not found: " << path
@@ -269,7 +260,12 @@ auto shutdown_transparency() -> void {
     release_pipeline(device);
 }
 
-auto rebuild_transparency_luts(transparency_luts& luts) -> void {
+auto get_transparency_luts() -> const transparency_luts& {
+    return loaded_transparency_luts;
+}
+
+auto rebuild_transparency_luts() -> void {
+    auto& luts = loaded_transparency_luts;
     auto const& all_ter = ter_t::get_all();
     luts.ter_transparent.resize(all_ter.size());
     std::ranges::transform(all_ter, luts.ter_transparent.begin(), [](ter_t const& t) -> uint32_t {
@@ -624,14 +620,6 @@ auto verify_transparency_against_cpu(map const& m, int const zlev, float const s
     auto const& lc = m.get_cache_ref(zlev);
     auto const cache_size = lc.cache_x * lc.cache_y;
 
-    // LUTs are stable for the lifetime of a loaded world; rebuild on first call.
-    static auto s_luts = transparency_luts{};
-    static auto s_luts_valid = false;
-    if (!s_luts_valid) {
-        rebuild_transparency_luts(s_luts);
-        s_luts_valid = true;
-    }
-
     static auto s_inputs = std::vector<transparency_submap_in>{};
     auto const refs = gather_transparency_refs(m, zlev);
     prepare_transparency_inputs(refs, s_inputs);
@@ -646,7 +634,7 @@ auto verify_transparency_against_cpu(map const& m, int const zlev, float const s
     static auto s_gpu_result = std::vector<float>{};
     const bool dispatched = dispatch_transparency({
         .device = device,
-        .luts = &s_luts,
+        .luts = &get_transparency_luts(),
         .submaps = &s_inputs,
         .push = push,
         .cache_size = cache_size,

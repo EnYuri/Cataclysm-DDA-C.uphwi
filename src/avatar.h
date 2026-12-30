@@ -77,6 +77,7 @@ class avatar : public player
         void serialize( JsonOut &json ) const override;
         void deserialize( JsonIn &jsin ) override;
         bool save_map_memory();
+        void prune_saved_map_memory();
         void load_map_memory();
         void clear_map_memory();
 
@@ -338,6 +339,8 @@ class avatar : public player
         std::vector<mtype_id> starting_pets;
 
         std::set<character_id> follower_ids;
+
+        bool in_skip_state = false;
 };
 
 avatar &get_avatar();
